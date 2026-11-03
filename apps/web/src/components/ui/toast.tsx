@@ -33,6 +33,7 @@ import {
   shouldHideCollapsedToastContent,
   shouldRenderThreadScopedToast,
 } from "./toast.logic";
+import { backgroundChatPaneThreadRefs, useChatPanesStore } from "../../chatPanesStore";
 import { useThreadRouteTarget } from "~/hooks/useThreadRouteTarget";
 import { useWorkingThreadPopout } from "~/threadPopoutStore";
 import { PortalContainerContext } from "./portal-container";
@@ -470,22 +471,24 @@ interface ToastProviderProps extends Toast.Provider.Props {
   position?: ToastPosition;
 }
 
-function useActiveThreadRefFromRoute(): ScopedThreadRef | null {
+function useVisibleThreadRefsFromRoute(): ReadonlyArray<ScopedThreadRef> {
   const routeTarget = useThreadRouteTarget();
   const activeDraftSession = useComposerDraftStore((store) =>
     routeTarget?.kind === "draft" ? store.getDraftSession(routeTarget.draftId) : null,
   );
+  const chatPanesLayout = useChatPanesStore((state) => state.layout);
+  const backgroundRefs = backgroundChatPaneThreadRefs(chatPanesLayout, routeTarget);
 
   if (routeTarget?.kind === "server") {
-    return routeTarget.threadRef;
+    return [routeTarget.threadRef, ...backgroundRefs];
   }
   if (routeTarget?.kind === "draft" && activeDraftSession) {
-    return {
-      environmentId: activeDraftSession.environmentId,
-      threadId: activeDraftSession.threadId,
-    };
+    return [
+      { environmentId: activeDraftSession.environmentId, threadId: activeDraftSession.threadId },
+      ...backgroundRefs,
+    ];
   }
-  return null;
+  return backgroundRefs;
 }
 
 function ThreadToastVisibleAutoDismiss({
@@ -605,14 +608,14 @@ function ToastWindowPortal({
 
 function Toasts({ position }: { position: ToastPosition }) {
   const { toasts } = Toast.useToastManager<ThreadToastData>();
-  // Toasts show in the window the user is working in, for the thread that window shows.
+  // Toasts show in the window the user is working in, for the threads that window shows.
   const workingPopout = useWorkingThreadPopout();
-  const routeThreadRef = useActiveThreadRefFromRoute();
-  const activeThreadRef = workingPopout?.threadRef ?? routeThreadRef;
+  const routeThreadRefs = useVisibleThreadRefsFromRoute();
+  const visibleThreadRefs = workingPopout ? [workingPopout.threadRef] : routeThreadRefs;
   const gt = useGT();
   const isTop = position.startsWith("top");
   const visibleToasts = toasts.filter((toast) =>
-    shouldRenderThreadScopedToast(toast.data, activeThreadRef),
+    shouldRenderThreadScopedToast(toast.data, visibleThreadRefs),
   );
   const visibleToastLayout = buildVisibleToastLayout(visibleToasts);
 
@@ -770,8 +773,8 @@ function AnchoredToastProvider({ children, ...props }: Toast.Provider.Props) {
 function AnchoredToasts() {
   const { toasts } = Toast.useToastManager<ThreadToastData>();
   const workingPopout = useWorkingThreadPopout();
-  const routeThreadRef = useActiveThreadRefFromRoute();
-  const activeThreadRef = workingPopout?.threadRef ?? routeThreadRef;
+  const routeThreadRefs = useVisibleThreadRefsFromRoute();
+  const visibleThreadRefs = workingPopout ? [workingPopout.threadRef] : routeThreadRefs;
   const gt = useGT();
 
   return (
@@ -783,7 +786,7 @@ function AnchoredToasts() {
         role={undefined}
       >
         {toasts
-          .filter((toast) => shouldRenderThreadScopedToast(toast.data, activeThreadRef))
+          .filter((toast) => shouldRenderThreadScopedToast(toast.data, visibleThreadRefs))
           .map((toast) => {
             const tooltipStyle = toast.data?.tooltipStyle ?? false;
             const positionerProps = toast.positionerProps;

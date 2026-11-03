@@ -280,6 +280,8 @@ import {
   usePromotingDraftThreadKeys,
 } from "../composerDraftStore";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
+import { useChatPaneCommands } from "../hooks/useChatPaneCommands";
+import { backgroundChatPaneThreadRefs, useChatPanesStore } from "../chatPanesStore";
 import {
   SidebarSearchResultRow,
   SortableThreadRow,
@@ -1147,6 +1149,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeDraftRedirect,
   );
   const routeThreadKey = routeThreadRef ? scopedThreadKey(routeThreadRef) : null;
+  const { openInSplit } = useChatPaneCommands();
+  const chatPanesLayout = useChatPanesStore((state) => state.layout);
+  const backgroundPaneThreadKeys = new Set(
+    backgroundChatPaneThreadRefs(chatPanesLayout, routeTarget).map(scopedThreadKey),
+  );
 
   // A selection made under one scope can hold threads the next scope hides.
   // The viewport outlives the scope and does not anchor, so a new list starts at the top.
@@ -1713,6 +1720,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     // macOS keeps counting quick clicks across rows, so only the open row's trailing click is a double-click.
     if (isTrailingDoubleClick(event.detail) && routeThreadKey === threadKey) {
+      return;
+    }
+    if (event.altKey && threadKey !== routeThreadKey && openInSplit(threadRef)) {
+      event.preventDefault();
       return;
     }
     navigateToThread(threadRef);
@@ -3189,6 +3200,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ...(threadKey === routeThreadKey
                 ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
                 : {}),
+              canOpenInSplit: routeTarget !== null && threadKey !== routeThreadKey,
               supports: {
                 settlement: configLoaded,
                 snooze: configLoaded,
@@ -3222,6 +3234,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         switch (clicked.value) {
+          case "open-in-split":
+            openInSplit(threadRef);
+            return;
           case "group":
             openThreadGroupDialog({ kind: "add", threads: [thread] });
             return;
@@ -3809,6 +3824,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           isActive={routeRowThreadKey === threadKey}
                           revealRef={routeRowThreadKey === threadKey ? revealActiveRow : undefined}
                           isRouteThread={routeThreadKey === threadKey}
+                          inBackgroundPane={backgroundPaneThreadKeys.has(threadKey)}
                           readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}
                           jumpLabel={showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null}
                           environmentLabel={environmentLabelById.get(thread.environmentId) ?? null}

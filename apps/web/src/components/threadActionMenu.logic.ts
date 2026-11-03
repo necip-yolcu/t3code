@@ -5,6 +5,7 @@ import { msg } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
+  | "open-in-split"
   | "find"
   | "popout"
   | "new-thread-on-branch"
@@ -142,6 +143,8 @@ export interface ThreadActionMenuState {
   readonly canTurnIntoProject?: boolean;
   /** Only for the open thread's menu: elsewhere these shortcuts would act on another thread. */
   readonly shortcutLabel?: (command: KeybindingCommand) => string | null;
+  /** Another thread is open, so this one can show beside it. */
+  readonly canOpenInSplit?: boolean;
 }
 
 /**
@@ -163,6 +166,7 @@ export type SidebarThreadMenuState = Omit<
  */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
   return ![
+    "open-in-split",
     "find",
     "organize",
     "hand-off",
@@ -462,6 +466,9 @@ export function buildSidebarThreadMenuItems(
       : []),
   ];
   const groupedItems = joinMenuGroups([
+    state.canOpenInSplit
+      ? [{ id: "open-in-split" as const, label: resolve(msg("Open in split")) }]
+      : [],
     status,
     [
       {
@@ -536,6 +543,9 @@ export function buildThreadActionMenuItems(
   resolve: MessageResolver = m,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+    ...(state.canOpenInSplit
+      ? [{ id: "open-in-split" as const, label: resolve(msg("Open in split")), icon: "columns-2" }]
+      : []),
     // The way back leads a popped-out thread's menu.
     ...(state.canPopout && state.isPoppedOut
       ? [
