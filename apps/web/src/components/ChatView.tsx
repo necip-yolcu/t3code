@@ -169,6 +169,7 @@ import {
   useState,
 } from "react";
 import { BackgroundThreadContext, isInBackgroundThreadView } from "./chat/backgroundThread";
+import { ChatPaneContext } from "./chat/chatPane";
 import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
@@ -914,7 +915,8 @@ export default function ChatView(props: ChatViewProps) {
     view.addEventListener("dragend", clearWorkspaceFileDrag);
     return () => view.removeEventListener("dragend", clearWorkspaceFileDrag);
   }, [isWorkspaceFileDragActive, view]);
-  const prefersPlanSidebarSheet = useRightPanelSheetLayout();
+  const chatPane = use(ChatPaneContext);
+  const prefersPlanSidebarSheet = useRightPanelSheetLayout() || chatPane?.narrow === true;
   const isMobileViewport = useMediaQuery("max-sm");
   // Focusing the composer without a tap raises the on-screen keyboard on touch devices.
   const isCoarsePointer = useMediaQuery({ pointer: "coarse" });
