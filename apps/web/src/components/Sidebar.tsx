@@ -281,6 +281,7 @@ import {
 } from "../composerDraftStore";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 import { useChatPaneCommands } from "../hooks/useChatPaneCommands";
+import { useShallow } from "zustand/react/shallow";
 import { backgroundChatPaneThreadRefs, useChatPanesStore } from "../chatPanesStore";
 import {
   SidebarSearchResultRow,
@@ -1150,9 +1151,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const routeThreadKey = routeThreadRef ? scopedThreadKey(routeThreadRef) : null;
   const { openInSplit } = useChatPaneCommands();
-  const chatPanesLayout = useChatPanesStore((state) => state.layout);
+  // Derived and shallow-compared: the layout also changes on every focus switch.
   const backgroundPaneThreadKeys = new Set(
-    backgroundChatPaneThreadRefs(chatPanesLayout, routeTarget).map(scopedThreadKey),
+    useChatPanesStore(
+      useShallow((state) =>
+        backgroundChatPaneThreadRefs(state.layout, routeTarget).map(scopedThreadKey),
+      ),
+    ),
   );
 
   // A selection made under one scope can hold threads the next scope hides.
