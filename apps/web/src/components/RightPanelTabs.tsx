@@ -59,6 +59,7 @@ import {
   FileDiff,
   Files,
   Globe2,
+  ListTodo,
   MessagesSquare,
   Plus,
   TerminalSquare,
@@ -192,6 +193,8 @@ export interface RightPanelTabsProps {
   onAddSubagents?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
+  /** T3+ desktop only. */
+  onAddNotionTodos?: (() => void) | undefined;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
@@ -386,6 +389,8 @@ function RightPanelEmptyState(props: {
   onAddSubagents?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
+  /** T3+ desktop only. */
+  onAddNotionTodos?: (() => void) | undefined;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
@@ -471,6 +476,18 @@ function RightPanelEmptyState(props: {
             available: props.subagentsAvailable,
             disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.subagents),
             onClick: props.onAddSubagents,
+          },
+        ]
+      : []),
+    ...(props.onAddNotionTodos
+      ? [
+          {
+            label: msg("Notion todos"),
+            icon: ListTodo,
+            shortcut: "N",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddNotionTodos,
           },
         ]
       : []),
@@ -687,6 +704,8 @@ function surfaceTitle(
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
+    case "notion-todos":
+      return resolve(msg("Notion todos"));
     case "device":
       return surface.title ?? surface.target?.name ?? resolve(msg("Device"));
     case "thread":
@@ -786,6 +805,8 @@ function SurfaceIcon({
       );
     case "pull-requests":
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
+    case "notion-todos":
+      return <ListTodo className="size-3 shrink-0" />;
     case "subagents":
       return (
         <>
@@ -1441,6 +1462,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           },
         ]
       : []),
+    ...(props.onAddNotionTodos
+      ? [
+          {
+            label: msg("Notion todos"),
+            icon: ListTodo,
+            shortcut: "N",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddNotionTodos,
+          },
+        ]
+      : []),
     ...(props.onAddSideChat
       ? [
           {
@@ -1995,6 +2028,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddDevice={props.onAddDevice}
             onAddSubagents={props.onAddSubagents}
             onAddSideChat={props.onAddSideChat}
+            onAddNotionTodos={props.onAddNotionTodos}
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}
             diffAvailable={props.diffAvailable}
