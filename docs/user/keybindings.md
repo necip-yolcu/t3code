@@ -88,7 +88,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 - `chat.citeSelection`: Cites the text selected in an assistant message, like clicking **Cite** (unbound by default).
 - `thread.undo` (`mod+z`): Undoes recent sidebar actions (unpin, settle, snooze, archive, discard draft) within 5 seconds, including consecutive actions of the same kind.
 - `navigation.back` (`mod+[`) / `navigation.forward` (`mod+]`): Moves through visited pages.
-- `splitPanes.toggle` (`mod+\`): Asks for a thread to open in a [split pane](./thread-sidebar.md#split-panes), or closes the other pane while one is open. The other split commands run only while a split is open: `splitPanes.close` (`mod+alt+\`), `splitPanes.swap` (`mod+shift+\`), `splitPanes.toggleDirection` (`mod+alt+shift+\`), and `splitPanes.focusNext` / `splitPanes.focusPrevious` (`mod+alt+]` / `mod+alt+[`). None of them run while a terminal has focus.
+- `splitPanes.toggle` (`mod+\`): Asks for a thread to open in a [split pane](./thread-sidebar.md#split-panes), or closes the other pane while one is open. The other split commands run only while a split is open: `splitPanes.close` (`mod+alt+\`), `splitPanes.swap` (`mod+shift+\`), `splitPanes.toggleDirection` (`mod+alt+shift+\`), and `splitPanes.focusNext` / `splitPanes.focusPrevious` (`mod+alt+]` / `mod+alt+[`), `splitPanes.focus.1` to `splitPanes.focus.4` (`mod+alt+1` to `mod+alt+4`), and `splitPanes.toggleMaximized` (`mod+alt+z`). None of them run while a terminal has focus.
 - `chat.new` / `chat.newLocal` / `chat.newWithoutProject` (`mod+alt+n`): Start new threads using your [new-thread defaults](./thread-sidebar.md#start-a-thread) or [without a project](./thread-sidebar.md#start-without-a-project).
 
 ## Reserved and platform shortcuts

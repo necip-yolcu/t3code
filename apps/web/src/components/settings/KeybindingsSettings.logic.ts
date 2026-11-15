@@ -575,6 +575,11 @@ const LATE_COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "preview.find": msg("Preview: Find on Page"),
   "splitPanes.toggle": msg("Split Panes: Open or Close Split"),
   "splitPanes.close": msg("Split Panes: Close Focused Pane"),
+  "splitPanes.toggleMaximized": msg("Split Panes: Maximize or Restore Pane"),
+  "splitPanes.focus.1": msg("Split Panes: Focus Pane 1"),
+  "splitPanes.focus.2": msg("Split Panes: Focus Pane 2"),
+  "splitPanes.focus.3": msg("Split Panes: Focus Pane 3"),
+  "splitPanes.focus.4": msg("Split Panes: Focus Pane 4"),
 };
 
 export function commandLabel(command: KeybindingCommand, resolve: MessageResolver = m): string {
