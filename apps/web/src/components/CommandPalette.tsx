@@ -1094,6 +1094,20 @@ function OpenCommandPaletteDialog(props: {
         currentProjectId === null
           ? undefined
           : projectPickerEntries.find((entry) => entry.isPreferred);
+      const newThreadProjectRef = (project: CommandPaletteProject) => {
+        const group = projectGroupByTargetKey.get(`${project.environmentId}:${project.id}`);
+        const contextualProjectIsEligible =
+          contextualProjectRef !== null &&
+          group?.memberProjects.some(
+            (member) =>
+              member.environmentId === contextualProjectRef.environmentId &&
+              member.id === contextualProjectRef.projectId &&
+              isPickableProjectMember(member),
+          );
+        return contextualProjectIsEligible
+          ? contextualProjectRef
+          : scopeProjectRef(project.environmentId, project.id);
+      };
       const projectItems = buildNewThreadInProjectItems({
         projects: pickerProjects.filter((project) => !isScratch(project)),
         currentProjectKey: currentEntry
@@ -1103,21 +1117,10 @@ function OpenCommandPaletteDialog(props: {
         locationByEnvironmentId: projectEnvironmentLocationById,
         pin: projectPin,
         runProject: async (project) => {
-          const group = projectGroupByTargetKey.get(`${project.environmentId}:${project.id}`);
-          const contextualProjectIsEligible =
-            contextualProjectRef !== null &&
-            group?.memberProjects.some(
-              (member) =>
-                member.environmentId === contextualProjectRef.environmentId &&
-                member.id === contextualProjectRef.projectId &&
-                isPickableProjectMember(member),
-            );
-          await handleNewThread(
-            contextualProjectIsEligible
-              ? contextualProjectRef
-              : scopeProjectRef(project.environmentId, project.id),
-          );
+          await handleNewThread(newThreadProjectRef(project));
         },
+        runProjectBeside: (project) =>
+          openNextRouteBeside(() => handleNewThread(newThreadProjectRef(project))),
       });
       if (scratchTargetEnvironmentId === null) return projectItems;
 
@@ -1559,7 +1562,7 @@ function OpenCommandPaletteDialog(props: {
   };
 
   const chatPanesLayout = useChatPanesStore((state) => state.layout);
-  const { focusOtherPane, closeFocusedPane } = useChatPaneCommands();
+  const { focusOtherPane, closeFocusedPane, openNextRouteBeside } = useChatPaneCommands();
   const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
 
   if (projects.length > 0) {
@@ -3277,6 +3280,29 @@ function OpenCommandPaletteDialog(props: {
       return;
     }
 
+    if (
+      event.key === "Enter" &&
+      event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      const highlightedItem = findHighlightedCommandPaletteItem(
+        displayedGroups,
+        highlightedItemValue ??
+          (autoHighlightsFirstRow ? resultRows.itemValues[0] : undefined) ??
+          null,
+      );
+      if (highlightedItem?.kind === "action" && highlightedItem.runBeside) {
+        (event as typeof event & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.();
+        event.preventDefault();
+        event.stopPropagation();
+        executeItemBeside(highlightedItem);
+        return;
+      }
+    }
+
     if (event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
 
     if (
@@ -3375,6 +3401,20 @@ function OpenCommandPaletteDialog(props: {
     }
 
     void item.run().catch((error: unknown) => {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Unable to run command`,
+          description: thrownErrorMessage(error, m) ?? gt`An unexpected error occurred.`,
+        }),
+      );
+    });
+  }
+
+  function executeItemBeside(item: CommandPaletteActionItem): void {
+    if (item.disabled || !item.runBeside) return;
+    setOpen(false);
+    void item.runBeside().catch((error: unknown) => {
       toastManager.add(
         stackedThreadToast({
           type: "error",
@@ -3637,6 +3677,9 @@ function OpenCommandPaletteDialog(props: {
       aria-label={gt`Command palette`}
       autoHighlight={autoHighlightsFirstRow ? "always" : false}
       footerActionLabel={footerActionLabel}
+      besideHint={displayedGroups.some((group) =>
+        group.items.some((item) => item.kind === "action" && item.runBeside !== undefined),
+      )}
       footerTrailing={footerTrailing}
       inputAccessory={inputAccessory}
       inputProps={{
@@ -3738,6 +3781,7 @@ function OpenCommandPaletteDialog(props: {
           isActionsOnly={isActionsOnly}
           keybindings={keybindings}
           onExecuteItem={executeItem}
+          onExecuteItemBeside={executeItemBeside}
           {...(addProjectCloneFlow?.step === "repository"
             ? {
                 emptyStateMessage:
