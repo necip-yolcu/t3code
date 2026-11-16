@@ -1991,6 +1991,91 @@ function ScopedCompactIdleThreadsRow() {
   );
 }
 
+const IDLE_SHUTDOWN_MINUTE_CHOICES = [5, 10, 15, 30, 60, 120, 240, 480];
+const AUTOMATIC_IDLE_SHUTDOWN = "automatic";
+
+/** The Providers panel can render without a settings scope, as its tests do; this row needs one. */
+export function IdleProviderShutdownRow() {
+  return useOptionalSettingsScope() === null ? null : <ScopedIdleProviderShutdownRow />;
+}
+
+function ScopedIdleProviderShutdownRow() {
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const mixed = useScopedSettingsMixed(["providerIdleShutdownMinutes"]);
+  const minutes = settings.providerIdleShutdownMinutes;
+  // A hand-edited settings file can hold any minute count the schema allows.
+  const choices =
+    minutes === null || IDLE_SHUTDOWN_MINUTE_CHOICES.includes(minutes)
+      ? IDLE_SHUTDOWN_MINUTE_CHOICES
+      : [...IDLE_SHUTDOWN_MINUTE_CHOICES, minutes].toSorted((a, b) => a - b);
+  const label = (value: string) => {
+    if (value === AUTOMATIC_IDLE_SHUTDOWN) return gt`Automatic`;
+    const count = Number(value);
+    if (count < 60) {
+      return gt`After ${plural(
+        { count },
+        { one: part`${{ count }} minute`, other: part`${{ count }} minutes` },
+      )}`;
+    }
+    const hours = count / 60;
+    return gt`After ${plural(
+      { count: hours },
+      { one: part`${{ count: hours }} hour`, other: part`${{ count: hours }} hours` },
+    )}`;
+  };
+
+  return (
+    <SettingsRow
+      serverScoped
+      settingKeys={["providerIdleShutdownMinutes"]}
+      mixed={mixed}
+      {...setting("idle-provider-shutdown")}
+      description={gt`Stop an idle agent's process and its MCP servers to free memory. The next message resumes the same conversation. Agents with a turn, request, or background task running are kept. Automatic stops agents that can resume after 2 minutes, and others after 30.`}
+      resetAction={
+        minutes !== DEFAULT_UNIFIED_SETTINGS.providerIdleShutdownMinutes ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset stop idle agents to default`}
+            onClick={() =>
+              updateSettings({
+                providerIdleShutdownMinutes: DEFAULT_UNIFIED_SETTINGS.providerIdleShutdownMinutes,
+              })
+            }
+          />
+        ) : null
+      }
+      control={
+        <Select
+          value={mixed ? null : minutes === null ? AUTOMATIC_IDLE_SHUTDOWN : String(minutes)}
+          onValueChange={(value) => {
+            if (value === AUTOMATIC_IDLE_SHUTDOWN) {
+              updateSettings({ providerIdleShutdownMinutes: null });
+              return;
+            }
+            const next = Number(value);
+            if (choices.includes(next)) updateSettings({ providerIdleShutdownMinutes: next });
+          }}
+        >
+          <SelectTrigger size="sm" className="w-full sm:w-56" aria-label={gt`Stop idle agents`}>
+            <SelectValue>
+              {(value: string | null) => (value === null ? gt`Mixed` : label(value))}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectPopup align="end" alignItemWithTrigger={false}>
+            {[AUTOMATIC_IDLE_SHUTDOWN, ...choices.map(String)].map((value) => (
+              <SelectItem hideIndicator key={value} value={value}>
+                {label(value)}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+      }
+    />
+  );
+}
+
 export function ThreadsSettingsPanel() {
   const setting = useSearchableSetting();
   const messages = useMessages();

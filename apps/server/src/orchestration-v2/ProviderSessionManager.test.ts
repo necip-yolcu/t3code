@@ -1504,6 +1504,43 @@ it.effect.each(["completed", "interrupted"] as const)(
       }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000 })));
     }),
 );
+
+it.effect("ProviderSessionManagerV2 stops idle sessions after the configured minutes", () =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make(emptyState);
+    // One layer value, so the manager and the test share a settings service.
+    const serverSettingsLayer = ServerSettings.layerTest();
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const serverSettings = yield* ServerSettings.ServerSettingsService;
+      const threadId = ThreadId.make("thread-provider-session-manager-idle-setting");
+      const providerSessionId = yield* idAllocator.allocate.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+        threadId,
+      });
+      yield* eventSink.write({
+        events: [
+          yield* makeThreadCreatedEvent({ idAllocator, threadId, now: yield* DateTime.now }),
+        ],
+      });
+      yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+
+      // The setting overrides the runtime's timing from the next activity, not the next restart.
+      yield* serverSettings.updateSettings({ providerIdleShutdownMinutes: 7 });
+      assert.isTrue(Option.isSome(yield* manager.get(providerSessionId)));
+      yield* TestClock.adjust("419 seconds");
+      assert.isTrue(yield* manager.isLive(providerSessionId));
+      yield* TestClock.adjust("1 second");
+      assert.isFalse(yield* manager.isLive(providerSessionId));
+      assert.equal((yield* Ref.get(state)).closeCount, 1);
+    }).pipe(
+      Effect.provide(Layer.merge(layerTest({ state, serverSettingsLayer }), serverSettingsLayer)),
+    );
+  }),
+);
+
 it.effect("ProviderSessionManagerV2 interrupts event subscriptions on server shutdown", () =>
   Effect.gen(function* () {
     const state = yield* Ref.make(emptyState);

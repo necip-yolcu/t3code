@@ -809,6 +809,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("claude context compaction idle cache tokens usage summary resume")],
   },
   {
+    id: "idle-provider-shutdown",
+    title: msg("Stop idle agents"),
+    to: "/settings/providers",
+    scope: "environment-defaults",
+    searchTerms: [msg("idle agent process memory ram shutdown stop timeout mcp resume claude codex")],
+  },
+  {
     id: "auto-settle-merged-threads",
     title: msg("Auto-settle merged threads"),
     to: "/settings/threads",
