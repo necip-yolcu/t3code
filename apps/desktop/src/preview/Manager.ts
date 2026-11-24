@@ -500,7 +500,7 @@ const IN_PLACE_DENIED_PROTOCOLS = new Set([
 ]);
 
 /** Popups bypass will-attach-webview hardening, so they are isolated and sandboxed here. */
-const POPUP_WINDOW_OPTIONS = {
+export const POPUP_WINDOW_OPTIONS = {
   webPreferences: {
     contextIsolation: true,
     nodeIntegration: false,
