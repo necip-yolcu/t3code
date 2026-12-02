@@ -63,7 +63,7 @@ function useHostResources(environmentId: EnvironmentId | null): HostSample | nul
 }
 
 /**
- * CPU and memory of the machine running the routed thread. Falls back to the primary machine
+ * CPU, memory and disk of the machine running the routed thread. Falls back to the primary machine
  * while that one has no answer, such as an older server or a dropped connection.
  */
 export const SidebarHostResources = memo(function SidebarHostResources() {
@@ -89,6 +89,12 @@ export const SidebarHostResources = memo(function SidebarHostResources() {
   const usedMemoryBytes = data.totalMemoryBytes - data.availableMemoryBytes;
   const memoryFraction = usedMemoryBytes / data.totalMemoryBytes;
   const cpuFraction = data.cpuUtilization;
+  const diskTotalBytes = data.diskTotalBytes ?? 0;
+  const diskFreeBytes = data.diskFreeBytes ?? null;
+  const disk =
+    diskTotalBytes > 0 && diskFreeBytes !== null
+      ? { total: diskTotalBytes, available: Math.min(diskFreeBytes, diskTotalBytes) }
+      : null;
   const machine = presentation?.entry.target.label;
 
   return (
@@ -109,12 +115,23 @@ export const SidebarHostResources = memo(function SidebarHostResources() {
               <span className={loadTone(memoryFraction)}>
                 RAM {(usedMemoryBytes / GIB).toFixed(1)}/{Math.round(data.totalMemoryBytes / GIB)}G
               </span>
+              {disk === null ? null : (
+                <span className={loadTone(1 - disk.available / disk.total)}>
+                  Disk {Math.round(disk.available / GIB)}G free
+                </span>
+              )}
             </span>
           }
         />
         <TooltipPopup side="top">
           {machine ? `${machine} · ` : null}
           {data.cpuCount} cores · {(data.availableMemoryBytes / GIB).toFixed(1)} GB memory free
+          {disk === null ? null : (
+            <>
+              <br />
+              {(disk.available / GIB).toFixed(1)} of {Math.round(disk.total / GIB)} GB disk free
+            </>
+          )}
           {sample.stale ? (
             <>
               <br />
