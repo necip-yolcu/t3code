@@ -1,3 +1,5 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect has no free-space query.
+import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import type { HostResourcesSnapshot } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -25,6 +27,21 @@ function readCpu() {
   );
   return { ...cpu, count: cpus.length };
 }
+
+/** Space on the volume holding the home directory, where projects and T3 data usually live. */
+const readDisk = Effect.tryPromise({
+  try: () => NodeFSP.statfs(NodeOS.homedir()),
+  catch: () => "disk-unavailable" as const,
+}).pipe(
+  Effect.map(({ bsize, bavail, blocks }) => {
+    const availableDiskBytes = bavail * bsize;
+    const totalDiskBytes = blocks * bsize;
+    return Number.isSafeInteger(totalDiskBytes) && totalDiskBytes > 0
+      ? { availableDiskBytes: Math.min(availableDiskBytes, totalDiskBytes), totalDiskBytes }
+      : {};
+  }),
+  Effect.orElseSucceed(() => ({})),
+);
 
 function darwinAvailableMemory(output: string): number | null {
   const pageSize = /page size of (\d+) bytes/.exec(output)?.[1];
@@ -76,6 +93,7 @@ const make = Effect.fn("makeHostResources")(function* () {
       cpuCount: cpu.count,
       availableMemoryBytes: Math.min(totalMemoryBytes, Math.max(0, availableMemoryBytes)),
       totalMemoryBytes,
+      ...(yield* readDisk),
     };
   });
 
