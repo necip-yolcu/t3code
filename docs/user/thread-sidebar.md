@@ -161,7 +161,7 @@ fifth thread takes the place of an unfocused one.
 Drag the divider between two panes to resize just those two, or double-click it to make
 them even. With four panes in two columns, one divider runs between the columns and one
 between the rows, so the panes stay lined up. The pane menu in each header zooms the
-focused pane (`mod+alt+z`), evens out all panes, swaps the panes, stacks them top and
+focused pane (`mod+alt+z`), evens out all panes (`mod+alt+0`), swaps the panes, stacks them top and
 bottom, or closes one. A zoomed pane takes about two thirds of the room while the others
 stay visible, and the zoom follows focus to whichever pane you move to; press `mod+alt+z`
 again, or drag a divider, to keep the sizes as they are. An unfocused pane is outlined when its thread needs

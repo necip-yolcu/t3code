@@ -169,6 +169,7 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
     command: "splitPanes.toggleMaximized",
     when: "splitPanesOpen && !terminalFocus",
   },
+  { key: "mod+alt+0", command: "splitPanes.evenOut", when: "splitPanesOpen && !terminalFocus" },
   ...SPLIT_PANE_FOCUS_KEYBINDING_COMMANDS.map((command, index) => ({
     key: `mod+alt+${index + 1}`,
     command,

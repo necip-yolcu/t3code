@@ -1746,6 +1746,15 @@ function OpenCommandPaletteDialog(props: {
       },
       {
         kind: "action",
+        value: "action:split-even-out",
+        searchTerms: ["split", "pane", "even", "equal", "reset", "size", "balance"],
+        title: gt`Even out split panes`,
+        icon: <Columns2Icon className={ITEM_ICON_CLASS} />,
+        shortcutCommand: "splitPanes.evenOut",
+        run: async () => useChatPanesStore.getState().evenOut(),
+      },
+      {
+        kind: "action",
         value: "action:split-swap",
         searchTerms: ["split", "pane", "swap", "flip"],
         title: gt`Swap split panes`,
