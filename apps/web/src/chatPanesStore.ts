@@ -22,8 +22,15 @@ export interface ChatPanesLayout {
   readonly direction: ChatPaneDirection;
   readonly panes: ReadonlyArray<ChatPane>;
   readonly activePaneId: string | null;
-  /** The first pane's share of the split; pane minimum sizes still win over it. */
-  readonly ratio: number;
+  /** Each pane's share of one row or column, in pane order; pane minimum sizes still win. */
+  readonly sizes: ReadonlyArray<number>;
+  /** When three or four panes wrap into two columns: the left column's and top row's share. */
+  readonly gridRatios: ChatPaneGridRatios;
+}
+
+export interface ChatPaneGridRatios {
+  readonly column: number;
+  readonly row: number;
 }
 
 export interface ResolvedChatPane extends ChatPane {
@@ -34,16 +41,36 @@ export const SINGLE_CHAT_PANE_LAYOUT: ChatPanesLayout = {
   direction: "row",
   panes: [],
   activePaneId: null,
-  ratio: 0.5,
+  sizes: [],
+  gridRatios: { column: 0.5, row: 0.5 },
 };
 
-const MIN_CHAT_PANE_RATIO = 0.1;
+const MIN_CHAT_PANE_SHARE = 0.05;
+/** The focused pane's share while zoomed; the other panes split the rest. */
+export const ZOOMED_CHAT_PANE_SHARE = 2 / 3;
 /** The one pane's id before any split; a split keeps it for the routed pane, so it stays mounted. */
 const PRIMARY_CHAT_PANE_ID = "primary";
 
-function clampChatPaneRatio(ratio: number): number {
-  if (!Number.isFinite(ratio)) return SINGLE_CHAT_PANE_LAYOUT.ratio;
-  return Math.min(1 - MIN_CHAT_PANE_RATIO, Math.max(MIN_CHAT_PANE_RATIO, ratio));
+function clampChatPaneShare(share: number): number {
+  if (!Number.isFinite(share)) return 0.5;
+  return Math.min(1 - MIN_CHAT_PANE_SHARE, Math.max(MIN_CHAT_PANE_SHARE, share));
+}
+
+export function evenChatPaneSizes(count: number): ReadonlyArray<number> {
+  return Array.from({ length: count }, () => 1 / count);
+}
+
+/** `count` shares that sum to 1; anything else, such as a stale stored list, starts even. */
+export function normalizeChatPaneSizes(
+  sizes: ReadonlyArray<number>,
+  count: number,
+): ReadonlyArray<number> {
+  if (sizes.length !== count || !sizes.every((size) => Number.isFinite(size) && size > 0)) {
+    return evenChatPaneSizes(count);
+  }
+  const floored = sizes.map((size) => Math.max(MIN_CHAT_PANE_SHARE, size));
+  const total = floored.reduce((sum, size) => sum + size, 0);
+  return floored.map((size) => size / total);
 }
 
 const MAX_CHAT_PANES = 4;
@@ -95,12 +122,9 @@ export function backgroundChatPaneThreadRefs(
   );
 }
 
-/** Whether the unfocused panes are on screen: the split fits and no pane is maximized. */
-export function chatPanesShowUnfocused(state: {
-  readonly splitFits: boolean;
-  readonly maximized: boolean;
-}): boolean {
-  return state.splitFits && !state.maximized;
+/** Whether the unfocused panes are on screen; a zoomed split still shows them. */
+export function chatPanesShowUnfocused(state: { readonly splitFits: boolean }): boolean {
+  return state.splitFits;
 }
 
 /** The thread a restart resumes, so a split reopens as it was left: its focused pane's. */
@@ -160,7 +184,8 @@ export function openChatSplit(
     const activePaneId = current.panes[0]?.id ?? PRIMARY_CHAT_PANE_ID;
     return {
       direction,
-      ratio: SINGLE_CHAT_PANE_LAYOUT.ratio,
+      sizes: evenChatPaneSizes(2),
+      gridRatios: current.gridRatios,
       panes: [
         { id: activePaneId, target: input.routeTarget },
         { id: input.createPaneId(), target: input.target },
@@ -173,6 +198,7 @@ export function openChatSplit(
       ...current,
       direction,
       panes: [...current.panes, { id: input.createPaneId(), target: input.target }],
+      sizes: evenChatPaneSizes(current.panes.length + 1),
     };
   }
   const replacedIndex = current.panes.findIndex((pane) => pane.id !== current.activePaneId);
@@ -193,8 +219,9 @@ export function closeChatPane(
   layout: ChatPanesLayout,
   paneId: string,
 ): { readonly layout: ChatPanesLayout; readonly focusTarget: ThreadRouteTarget | null } {
+  const closedIndex = layout.panes.findIndex((pane) => pane.id === paneId);
+  if (closedIndex === -1) return { layout, focusTarget: null };
   const panes = layout.panes.filter((pane) => pane.id !== paneId);
-  if (panes.length === layout.panes.length) return { layout, focusTarget: null };
   const closedActive = layout.activePaneId === paneId;
   const activePaneId = closedActive ? (panes[0]?.id ?? null) : layout.activePaneId;
   const focusTarget = closedActive ? (panes[0]?.target ?? null) : null;
@@ -205,7 +232,14 @@ export function closeChatPane(
       focusTarget,
     };
   }
-  return { layout: { ...layout, panes, activePaneId }, focusTarget };
+  // The other panes keep their proportions and share the closed pane's room.
+  const sizes = normalizeChatPaneSizes(
+    normalizeChatPaneSizes(layout.sizes, layout.panes.length).filter(
+      (_size, index) => index !== closedIndex,
+    ),
+    panes.length,
+  );
+  return { layout: { ...layout, panes, activePaneId, sizes }, focusTarget };
 }
 
 export interface ChatPaneGrid {
@@ -237,6 +271,118 @@ export function fitChatPaneGrid(input: {
   return input.count > 2 && fits(wrapped) ? wrapped : null;
 }
 
+export interface ChatPaneCell {
+  /** 1-based grid lines. */
+  readonly row: number;
+  readonly column: number;
+  readonly columnSpan: number;
+}
+
+/** Where pane `index` sits: one line along the grid, or two columns where an odd last pane spans. */
+export function chatPaneCell(index: number, count: number, grid: ChatPaneGrid): ChatPaneCell {
+  if (grid.rows === 1) return { row: 1, column: index + 1, columnSpan: 1 };
+  if (grid.columns === 1) return { row: index + 1, column: 1, columnSpan: 1 };
+  const columnSpan = index === count - 1 && count % grid.columns !== 0 ? grid.columns : 1;
+  return {
+    row: Math.floor(index / grid.columns) + 1,
+    column: (index % grid.columns) + 1,
+    columnSpan,
+  };
+}
+
+export interface ChatPaneTracks {
+  readonly columns: ReadonlyArray<number>;
+  readonly rows: ReadonlyArray<number>;
+}
+
+function zoomedShares(count: number, focused: number): ReadonlyArray<number> {
+  const rest = (1 - ZOOMED_CHAT_PANE_SHARE) / (count - 1);
+  return Array.from({ length: count }, (_, index) =>
+    index === focused ? ZOOMED_CHAT_PANE_SHARE : rest,
+  );
+}
+
+/**
+ * Each grid track's share. A zoomed pane takes two thirds of its row and column and the others
+ * stay visible in the rest; pane minimum sizes still win over both.
+ */
+export function chatPaneTracks(
+  layout: ChatPanesLayout,
+  grid: ChatPaneGrid,
+  zoomedIndex: number | null,
+): ChatPaneTracks {
+  const count = layout.panes.length;
+  if (grid.rows === 1 || grid.columns === 1) {
+    const line =
+      zoomedIndex === null
+        ? normalizeChatPaneSizes(layout.sizes, count)
+        : zoomedShares(count, zoomedIndex);
+    return grid.rows === 1 ? { columns: line, rows: [1] } : { columns: [1], rows: line };
+  }
+  let { column, row } = layout.gridRatios;
+  if (zoomedIndex !== null) {
+    const cell = chatPaneCell(zoomedIndex, count, grid);
+    if (cell.columnSpan === 1) {
+      column = cell.column === 1 ? ZOOMED_CHAT_PANE_SHARE : 1 - ZOOMED_CHAT_PANE_SHARE;
+    }
+    row = cell.row === 1 ? ZOOMED_CHAT_PANE_SHARE : 1 - ZOOMED_CHAT_PANE_SHARE;
+  }
+  return { columns: [column, 1 - column], rows: [row, 1 - row] };
+}
+
+export interface ChatPaneDividerSpec {
+  /** Columns are resized by a vertical divider, rows by a horizontal one. */
+  readonly axis: "columns" | "rows";
+  /** The divider sits after this track and resizes it and the next one. */
+  readonly track: number;
+  /** 1-based grid lines the divider runs along. */
+  readonly from: number;
+  readonly to: number;
+}
+
+/**
+ * A divider between every two neighbouring tracks. Two columns share one vertical divider, which
+ * stops at the second row when an odd last pane spans it.
+ */
+export function chatPaneDividers(count: number, grid: ChatPaneGrid): ChatPaneDividerSpec[] {
+  const dividers: ChatPaneDividerSpec[] = [];
+  const spanningLast = grid.rows > 1 && grid.columns > 1 && count % grid.columns !== 0;
+  for (let track = 0; track < grid.columns - 1; track++) {
+    dividers.push({
+      axis: "columns",
+      track,
+      from: 1,
+      to: (spanningLast ? grid.rows - 1 : grid.rows) + 1,
+    });
+  }
+  for (let track = 0; track < grid.rows - 1; track++) {
+    dividers.push({ axis: "rows", track, from: 1, to: grid.columns + 1 });
+  }
+  return dividers;
+}
+
+/**
+ * Stores the tracks as shown after a drag: per pane along one line, or as the two-column grid's
+ * ratios. Taking every track as shown keeps a zoomed layout where the drag left it.
+ */
+export function resizeChatPaneTracks(
+  layout: ChatPanesLayout,
+  grid: ChatPaneGrid,
+  tracks: ChatPaneTracks,
+): ChatPanesLayout {
+  if (grid.rows === 1) {
+    return { ...layout, sizes: normalizeChatPaneSizes(tracks.columns, layout.panes.length) };
+  }
+  if (grid.columns === 1) {
+    return { ...layout, sizes: normalizeChatPaneSizes(tracks.rows, layout.panes.length) };
+  }
+  const share = (shares: ReadonlyArray<number>) => {
+    const total = shares.reduce((sum, value) => sum + value, 0);
+    return clampChatPaneShare(total > 0 ? (shares[0] ?? 0) / total : 0.5);
+  };
+  return { ...layout, gridRatios: { column: share(tracks.columns), row: share(tracks.rows) } };
+}
+
 /**
  * Where the next route lands instead of replacing the focused pane: in a new pane beside the
  * `anchor` thread. Render and commit read it the same way, so the new pane never flickers in.
@@ -260,10 +406,15 @@ export function layoutWithPendingBeside(
   });
 }
 
-/** Trades the panes' places; each keeps its own size. */
+/** Reverses the panes' order; each keeps its own size. */
 export function swapChatPanes(layout: ChatPanesLayout): ChatPanesLayout {
   if (!isChatSplitOpen(layout)) return layout;
-  return { ...layout, panes: [...layout.panes].reverse(), ratio: 1 - layout.ratio };
+  return {
+    ...layout,
+    panes: [...layout.panes].reverse(),
+    sizes: [...normalizeChatPaneSizes(layout.sizes, layout.panes.length)].reverse(),
+    gridRatios: { column: 1 - layout.gridRatios.column, row: 1 - layout.gridRatios.row },
+  };
 }
 
 function isPersistedTarget(value: unknown): value is ThreadRouteTarget {
@@ -283,7 +434,9 @@ function isPersistedTarget(value: unknown): value is ThreadRouteTarget {
 
 function readPersistedLayout(value: unknown): ChatPanesLayout {
   if (typeof value !== "object" || value === null) return SINGLE_CHAT_PANE_LAYOUT;
-  const layout = (value as { layout?: unknown }).layout as Partial<ChatPanesLayout> | undefined;
+  const layout = (value as { layout?: unknown }).layout as
+    | (Partial<ChatPanesLayout> & { readonly ratio?: unknown })
+    | undefined;
   const panes = layout?.panes;
   if (
     !Array.isArray(panes) ||
@@ -294,9 +447,21 @@ function readPersistedLayout(value: unknown): ChatPanesLayout {
   ) {
     return SINGLE_CHAT_PANE_LAYOUT;
   }
+  // Layouts saved before per-pane sizes kept one ratio for the first of two panes.
+  const legacyRatio = typeof layout?.ratio === "number" ? clampChatPaneShare(layout.ratio) : null;
+  const storedSizes = Array.isArray(layout?.sizes)
+    ? layout.sizes
+    : legacyRatio !== null && panes.length === 2
+      ? [legacyRatio, 1 - legacyRatio]
+      : [];
+  const gridRatios = layout?.gridRatios;
   return {
     direction: layout?.direction === "column" ? "column" : "row",
-    ratio: clampChatPaneRatio(typeof layout?.ratio === "number" ? layout.ratio : NaN),
+    sizes: normalizeChatPaneSizes(storedSizes, panes.length),
+    gridRatios: {
+      column: clampChatPaneShare(typeof gridRatios?.column === "number" ? gridRatios.column : 0.5),
+      row: clampChatPaneShare(typeof gridRatios?.row === "number" ? gridRatios.row : 0.5),
+    },
     panes,
     activePaneId: typeof layout?.activePaneId === "string" ? layout.activePaneId : panes[0].id,
   };
@@ -307,9 +472,9 @@ interface ChatPanesStoreState {
   /** Whether the chat area has room to render every pane of a split. */
   readonly splitFits: boolean;
   readonly setSplitFits: (splitFits: boolean) => void;
-  /** The focused pane fills the chat area until restored; the split itself is kept. */
-  readonly maximized: boolean;
-  readonly toggleMaximized: () => void;
+  /** The focused pane takes most of the chat area, following focus, until restored. */
+  readonly zoomed: boolean;
+  readonly toggleZoomed: () => void;
   readonly pendingBeside: PendingChatPaneBeside | null;
   /** The next route opens beside `anchor`; cleared once a route uses it or `clear` runs. */
   readonly openNextBeside: (anchor: ThreadRouteTarget) => () => void;
@@ -321,7 +486,10 @@ interface ChatPanesStoreState {
   }) => void;
   /** Returns the thread to navigate to when the focused pane closed. */
   readonly closePane: (paneId: string) => ThreadRouteTarget | null;
-  readonly setRatio: (ratio: number) => void;
+  /** Stores the tracks a divider drag left; a zoomed split keeps them and is no longer zoomed. */
+  readonly resizeTracks: (grid: ChatPaneGrid, tracks: ChatPaneTracks) => void;
+  /** Gives every pane the same room and ends a zoom. */
+  readonly evenOut: () => void;
   readonly swap: () => void;
   readonly setDirection: (direction: ChatPaneDirection) => void;
 }
@@ -333,12 +501,10 @@ export const useChatPanesStore = create<ChatPanesStoreState>()(
       splitFits: true,
       setSplitFits: (splitFits) =>
         set((state) => (state.splitFits === splitFits ? state : { splitFits })),
-      maximized: false,
-      toggleMaximized: () =>
+      zoomed: false,
+      toggleZoomed: () =>
         set((state) =>
-          state.maximized || isChatSplitOpen(state.layout)
-            ? { maximized: !state.maximized }
-            : state,
+          state.zoomed || isChatSplitOpen(state.layout) ? { zoomed: !state.zoomed } : state,
         ),
       pendingBeside: null,
       openNextBeside: (anchor) => {
@@ -357,27 +523,36 @@ export const useChatPanesStore = create<ChatPanesStoreState>()(
             layoutWithPendingBeside(state.layout, pending, routeTarget),
             routeTarget,
           );
-          if (used) return { layout, pendingBeside: null, maximized: false };
+          if (used) return { layout, pendingBeside: null, zoomed: false };
           return layout === state.layout ? state : { layout };
         }),
       openSplit: (input) =>
         set((state) => ({
           layout: openChatSplit(state.layout, { ...input, createPaneId: randomUUID }),
-          maximized: false,
+          zoomed: false,
         })),
       closePane: (paneId) => {
         const result = closeChatPane(get().layout, paneId);
         set((state) => ({
           layout: result.layout,
-          maximized: state.maximized && isChatSplitOpen(result.layout),
+          zoomed: state.zoomed && isChatSplitOpen(result.layout),
         }));
         return result.focusTarget;
       },
-      setRatio: (ratio) =>
-        set((state) => {
-          const next = clampChatPaneRatio(ratio);
-          return next === state.layout.ratio ? state : { layout: { ...state.layout, ratio: next } };
-        }),
+      resizeTracks: (grid, tracks) =>
+        set((state) => ({
+          layout: resizeChatPaneTracks(state.layout, grid, tracks),
+          zoomed: false,
+        })),
+      evenOut: () =>
+        set((state) => ({
+          layout: {
+            ...state.layout,
+            sizes: evenChatPaneSizes(state.layout.panes.length),
+            gridRatios: SINGLE_CHAT_PANE_LAYOUT.gridRatios,
+          },
+          zoomed: false,
+        })),
       swap: () => set((state) => ({ layout: swapChatPanes(state.layout) })),
       setDirection: (direction) =>
         set((state) =>

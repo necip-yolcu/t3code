@@ -4,14 +4,18 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   backgroundChatPaneThreadRefs,
+  chatPaneCell,
+  chatPaneDividers,
   chatPaneRestoreTarget,
   chatPanesShowUnfocused,
+  chatPaneTracks,
   closeChatPane,
   isChatSplitOpen,
   commitChatPanes,
   fitChatPaneGrid,
   layoutWithPendingBeside,
   openChatSplit,
+  resizeChatPaneTracks,
   resolveChatPanes,
   SINGLE_CHAT_PANE_LAYOUT,
   swapChatPanes,
@@ -81,20 +85,97 @@ describe("chat panes", () => {
     expect(backgroundChatPaneThreadRefs(layout, thread("a"), false)).toEqual([]);
   });
 
-  it("maximizing hides the unfocused panes until shown again, and ends with the split", () => {
+  it("zooming keeps the unfocused panes visible, and ends with the split or a drag", () => {
     const store = useChatPanesStore;
-    store.setState({ layout: SINGLE_CHAT_PANE_LAYOUT, maximized: false, splitFits: true });
-    store.getState().toggleMaximized();
-    expect(store.getState().maximized).toBe(false);
+    store.setState({ layout: SINGLE_CHAT_PANE_LAYOUT, zoomed: false, splitFits: true });
+    store.getState().toggleZoomed();
+    expect(store.getState().zoomed).toBe(false);
     store.getState().openSplit({ routeTarget: thread("a"), target: thread("b") });
-    store.getState().toggleMaximized();
-    expect(chatPanesShowUnfocused(store.getState())).toBe(false);
-    store.getState().toggleMaximized();
+    store.getState().toggleZoomed();
+    expect(store.getState().zoomed).toBe(true);
     expect(chatPanesShowUnfocused(store.getState())).toBe(true);
-    store.getState().toggleMaximized();
+    store.getState().resizeTracks({ columns: 2, rows: 1 }, { columns: [600, 400], rows: [1] });
+    expect(store.getState().zoomed).toBe(false);
+    expect(store.getState().layout.sizes).toEqual([0.6, 0.4]);
+    store.getState().toggleZoomed();
     const other = store.getState().layout.panes[1]!;
     store.getState().closePane(other.id);
-    expect(store.getState().maximized).toBe(false);
+    expect(store.getState().zoomed).toBe(false);
+  });
+
+  it("gives the zoomed pane two thirds of its line and the others the rest", () => {
+    const four = { ...split(thread("a"), thread("b")), sizes: [0.7, 0.3] };
+    expect(chatPaneTracks(four, { columns: 2, rows: 1 }, null)).toEqual({
+      columns: [0.7, 0.3],
+      rows: [1],
+    });
+    const zoomedSecond = chatPaneTracks(four, { columns: 2, rows: 1 }, 1);
+    expect(zoomedSecond.columns[1]).toBeCloseTo(2 / 3);
+    expect(zoomedSecond.columns[0]).toBeCloseTo(1 / 3);
+  });
+
+  it("zooms a wrapped grid toward the focused pane's column and row", () => {
+    const ids = paneIds();
+    const open = (layout: ChatPanesLayout, target: ThreadRouteTarget) =>
+      openChatSplit(layout, { routeTarget: thread("a"), target, createPaneId: ids });
+    const four = [thread("b"), thread("c"), thread("d")].reduce(open, SINGLE_CHAT_PANE_LAYOUT);
+    const grid = { columns: 2, rows: 2 };
+    const bottomRight = chatPaneTracks(four, grid, 3);
+    expect(bottomRight.columns[1]).toBeCloseTo(2 / 3);
+    expect(bottomRight.rows[1]).toBeCloseTo(2 / 3);
+    // Three panes: the last spans both columns, so zooming it changes only the rows.
+    const three = closeChatPane(four, "pane-3").layout;
+    const spanning = chatPaneTracks(three, grid, 2);
+    expect(spanning.columns).toEqual([0.5, 0.5]);
+    expect(spanning.rows[1]).toBeCloseTo(2 / 3);
+  });
+
+  it.each([
+    ["three in a row", 3, { columns: 3, rows: 1 }, ["columns 0: 1-2", "columns 1: 1-2"]],
+    ["three stacked", 3, { columns: 1, rows: 3 }, ["rows 0: 1-2", "rows 1: 1-2"]],
+    ["four in two columns", 4, { columns: 2, rows: 2 }, ["columns 0: 1-3", "rows 0: 1-3"]],
+    ["three wrapped", 3, { columns: 2, rows: 2 }, ["columns 0: 1-2", "rows 0: 1-3"]],
+  ] as const)("puts a divider between every two neighbours: %s", (_name, count, grid, expected) => {
+    expect(
+      chatPaneDividers(count, grid).map(
+        (divider) => `${divider.axis} ${divider.track}: ${divider.from}-${divider.to}`,
+      ),
+    ).toEqual(expected);
+  });
+
+  it("places an odd last pane across both columns", () => {
+    const grid = { columns: 2, rows: 2 };
+    expect(chatPaneCell(1, 3, grid)).toEqual({ row: 1, column: 2, columnSpan: 1 });
+    expect(chatPaneCell(2, 3, grid)).toEqual({ row: 2, column: 1, columnSpan: 2 });
+    expect(chatPaneCell(2, 3, { columns: 1, rows: 3 })).toEqual({
+      row: 3,
+      column: 1,
+      columnSpan: 1,
+    });
+  });
+
+  it("stores a wrapped grid's drag as one column and one row ratio", () => {
+    const layout = split(thread("a"), thread("b"));
+    const resized = resizeChatPaneTracks(
+      layout,
+      { columns: 2, rows: 2 },
+      { columns: [300, 700], rows: [500, 500] },
+    );
+    expect(resized.gridRatios).toEqual({ column: 0.3, row: 0.5 });
+    expect(resized.sizes).toBe(layout.sizes);
+  });
+
+  it("closing a pane gives its room to the others in proportion", () => {
+    const ids = paneIds();
+    const three = openChatSplit(split(thread("a"), thread("b")), {
+      routeTarget: thread("a"),
+      target: thread("c"),
+      createPaneId: () => `extra-${ids()}`,
+    });
+    const sized = { ...three, sizes: [0.5, 0.25, 0.25] };
+    const closed = closeChatPane(sized, three.panes[2]!.id).layout;
+    expect(closed.sizes[0]).toBeCloseTo(2 / 3);
+    expect(closed.sizes[1]).toBeCloseTo(1 / 3);
   });
 
   it("commits nothing when the route already matches the layout", () => {
@@ -166,12 +247,12 @@ describe("chat panes", () => {
   });
 
   it("swapping keeps each pane's thread, focus and size", () => {
-    const layout = swapChatPanes({ ...split(thread("a"), thread("b")), ratio: 0.7 });
+    const layout = swapChatPanes({ ...split(thread("a"), thread("b")), sizes: [0.7, 0.3] });
     expect(shown(layout, thread("a"))).toEqual([
       { id: "pane-1", target: "b", active: false },
       { id: "primary", target: "a", active: true },
     ]);
-    expect(layout.ratio).toBeCloseTo(0.3);
+    expect(layout.sizes).toEqual([0.3, 0.7]);
   });
 
   it("restarts on the focused pane's thread, and only for a split", () => {

@@ -5,7 +5,6 @@ import { useShallow } from "zustand/react/shallow";
 import {
   type CSSProperties,
   type FocusEvent,
-  Fragment,
   type RefObject,
   useEffect,
   useRef,
@@ -13,14 +12,19 @@ import {
 } from "react";
 
 import {
+  chatPaneCell,
+  chatPaneDividers,
+  chatPaneTracks,
   fitChatPaneGrid,
   isChatSplitOpen,
   layoutWithPendingBeside,
   resolveChatPanes,
-  SINGLE_CHAT_PANE_LAYOUT,
   useChatPanesStore,
+  type ChatPaneCell,
   type ChatPaneDirection,
+  type ChatPaneDividerSpec,
   type ChatPaneGrid,
+  type ChatPaneTracks,
   type ResolvedChatPane,
 } from "../chatPanesStore";
 import { useComposerDraftStore } from "../composerDraftStore";
@@ -43,7 +47,6 @@ import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
 
-const CHAT_PANE_SPLIT_PROPERTY = "--chat-pane-split";
 /** Below this, a pane's composer controls overflow; matches the preview panel's sibling column. */
 const CHAT_PANE_MIN_WIDTH = 360;
 const CHAT_PANE_MIN_HEIGHT = 240;
@@ -71,7 +74,7 @@ export function ChatPanes({
   const navigate = useNavigate();
   const storedLayout = useChatPanesStore((state) => state.layout);
   const pendingBeside = useChatPanesStore((state) => state.pendingBeside);
-  const maximized = useChatPanesStore((state) => state.maximized);
+  const zoomed = useChatPanesStore((state) => state.zoomed);
   // A new thread opened beside shows in its own pane from its first render, before the commit.
   const layout = layoutWithPendingBeside(storedLayout, pendingBeside, routeTarget);
   const panes = resolveChatPanes(layout, routeTarget);
@@ -79,8 +82,6 @@ export function ChatPanes({
     useShallow((store) => panes.map((pane) => paneThreadKey(pane.target, store))),
   );
   const splitOpen = isChatSplitOpen(layout);
-  const vertical = layout.direction === "column";
-  const minPaneSize = vertical ? CHAT_PANE_MIN_HEIGHT : CHAT_PANE_MIN_WIDTH;
   const paneCount = panes.length;
   // Too small for every pane: only the focused one renders, and the split returns with room.
   // The store holds it so notifications treat the hidden panes' threads as not visible.
@@ -104,9 +105,13 @@ export function ChatPanes({
     measure();
     return observeResize(container, measure);
   };
-  const alone = !splitOpen || grid === null || maximized;
-  // Two panes keep the draggable divider; three or four share the area evenly.
-  const paneGrid = alone || paneCount < 3 ? null : grid;
+  const paneGrid = splitOpen ? grid : null;
+  const alone = paneGrid === null;
+  const zoomedIndex = zoomed ? panes.findIndex((pane) => pane.active) : -1;
+  const tracks =
+    paneGrid === null
+      ? null
+      : chatPaneTracks(layout, paneGrid, zoomedIndex === -1 ? null : zoomedIndex);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records the routed thread into the persisted pane layout
   useEffect(() => {
     if (!background) useChatPanesStore.getState().commit(routeTarget);
@@ -167,74 +172,111 @@ export function ChatPanes({
         ref={observeContainer}
         className={cn(
           "min-h-0 min-w-0 flex-1",
-          paneGrid ? "grid gap-px bg-border" : cn("flex", vertical ? "flex-col" : "flex-row"),
+          tracks
+            ? // Zooming and focus changes while zoomed glide; a divider drag follows the pointer.
+              "relative grid gap-px bg-border transition-[grid-template-columns,grid-template-rows] duration-200 ease-out data-[chat-panes-resizing]:transition-none motion-reduce:transition-none"
+            : "flex flex-row",
         )}
-        style={
-          paneGrid
-            ? {
-                gridTemplateColumns: `repeat(${paneGrid.columns}, minmax(0, 1fr))`,
-                gridTemplateRows: `repeat(${paneGrid.rows}, minmax(0, 1fr))`,
-              }
-            : ({ "--chat-pane-split": layout.ratio } as CSSProperties)
-        }
+        style={tracks ? chatPaneGridStyle(tracks) : undefined}
       >
         {panes.map((pane, index) => {
           if (alone && !pane.active) return null;
-          const columns = alone ? 1 : (grid?.columns ?? 1);
-          // An odd pane out in a wrapped grid takes the rest of its row.
-          const span =
-            paneGrid && index === paneCount - 1 && paneCount % columns !== 0
-              ? columns - (paneCount % columns) + 1
-              : 1;
-          const column = index % columns;
-          const edges = alone
-            ? ALL_WINDOW_EDGES
-            : {
-                top: index < columns,
-                left: column === 0,
-                right: column + span === columns,
-              };
+          const cell = paneGrid === null ? null : chatPaneCell(index, paneCount, paneGrid);
+          const edges =
+            cell === null || paneGrid === null
+              ? ALL_WINDOW_EDGES
+              : {
+                  top: cell.row === 1,
+                  left: cell.column === 1,
+                  right: cell.column + cell.columnSpan - 1 === paneGrid.columns,
+                };
           return (
-            <Fragment key={pane.id}>
-              {index > 0 && !alone && !paneGrid ? (
-                <ChatPaneDivider
-                  vertical={vertical}
-                  minPaneSize={minPaneSize}
-                  ratio={layout.ratio}
-                />
-              ) : null}
-              <ChatPane
-                pane={pane}
-                inSplit={splitOpen}
-                sized={index === 0 && !alone && !paneGrid}
-                gridSpan={paneGrid ? span : null}
-                vertical={vertical}
-                alone={alone}
-                edges={edges}
-                background={background}
-                onFocus={() => focusPane(pane.target)}
-                focusIntentRef={focusIntentRef}
-                direction={layout.direction}
-                threadKey={paneThreadKeys[index] ?? null}
-                hostsHiddenTerminals={alone || index === 0}
-                otherPaneThreadKeys={
-                  alone
-                    ? ""
-                    : paneThreadKeys
-                        .filter((key, keyIndex) => keyIndex !== index && key !== null)
-                        .join("\n")
-                }
-                onClose={() => closePane(pane.id)}
-              />
-            </Fragment>
+            <ChatPane
+              key={pane.id}
+              pane={pane}
+              inSplit={splitOpen}
+              cell={cell}
+              alone={alone}
+              edges={edges}
+              background={background}
+              onFocus={() => focusPane(pane.target)}
+              focusIntentRef={focusIntentRef}
+              direction={layout.direction}
+              threadKey={paneThreadKeys[index] ?? null}
+              hostsHiddenTerminals={alone || index === 0}
+              otherPaneThreadKeys={
+                alone
+                  ? ""
+                  : paneThreadKeys
+                      .filter((key, keyIndex) => keyIndex !== index && key !== null)
+                      .join("\n")
+              }
+              onClose={() => closePane(pane.id)}
+            />
           );
         })}
+        {paneGrid && tracks
+          ? chatPaneDividers(paneCount, paneGrid).map((divider) => (
+              <ChatPaneDivider
+                key={`${divider.axis}-${divider.track}`}
+                divider={divider}
+                grid={paneGrid}
+                tracks={tracks}
+              />
+            ))
+          : null}
       </div>
     </SidebarInset>
   );
 }
 
 const SINGLE_PANE_GRID: ChatPaneGrid = { columns: 1, rows: 1 };
+
+type TrackAxis = ChatPaneDividerSpec["axis"];
+
+const trackProperty = (axis: TrackAxis, index: number) => `--chat-pane-${axis}-${index}`;
+/** Flexible tracks, so minimum pane sizes win and the rest still adds up to the whole area. */
+const trackValue = (share: number) => `${(share * 1000).toFixed(3)}fr`;
+
+/**
+ * Each track's share lives in a custom property, which a divider drag rewrites directly so no
+ * pane re-renders until the drag commits.
+ */
+function chatPaneGridStyle(tracks: ChatPaneTracks): CSSProperties {
+  const style: Record<string, string> = {};
+  const template = (axis: TrackAxis, shares: ReadonlyArray<number>, min: number) => {
+    shares.forEach((share, index) => {
+      style[trackProperty(axis, index)] = trackValue(share);
+    });
+    return shares
+      .map((_share, index) => `minmax(${min}px, var(${trackProperty(axis, index)}))`)
+      .join(" ");
+  };
+  style.gridTemplateColumns = template("columns", tracks.columns, CHAT_PANE_MIN_WIDTH);
+  style.gridTemplateRows = template("rows", tracks.rows, CHAT_PANE_MIN_HEIGHT);
+  return style as CSSProperties;
+}
+
+/** The rendered track sizes in pixels, which the computed grid template reports. */
+function measureTracks(container: HTMLElement): ChatPaneTracks {
+  const computed = getComputedStyle(container);
+  const parse = (template: string) =>
+    template
+      .trim()
+      .split(/\s+/)
+      .map((value) => Number.parseFloat(value));
+  return { columns: parse(computed.gridTemplateColumns), rows: parse(computed.gridTemplateRows) };
+}
+
+function writeTracks(container: HTMLElement, tracks: ChatPaneTracks) {
+  for (const axis of ["columns", "rows"] as const) {
+    const shares = tracks[axis];
+    const total = shares.reduce((sum, share) => sum + share, 0);
+    shares.forEach((share, index) =>
+      container.style.setProperty(trackProperty(axis, index), trackValue(share / total)),
+    );
+  }
+}
 
 function sameGrid(left: ChatPaneGrid | null, right: ChatPaneGrid | null): boolean {
   return left?.columns === right?.columns && left?.rows === right?.rows;
@@ -272,74 +314,119 @@ function isRouteFor(pathname: string, target: ThreadRouteTarget): boolean {
 }
 
 /**
- * Drags the first pane's size and writes the ratio straight to the container while dragging, so
- * neither pane re-renders until the drag commits.
+ * Resizes the two tracks on either side of it and nothing else. Two columns share one divider
+ * across their rows, so a two by two grid keeps its panes lined up.
  */
 function ChatPaneDivider({
-  vertical,
-  minPaneSize,
-  ratio,
+  divider,
+  grid,
+  tracks,
 }: {
-  vertical: boolean;
-  minPaneSize: number;
-  ratio: number;
+  divider: ChatPaneDividerSpec;
+  grid: ChatPaneGrid;
+  tracks: ChatPaneTracks;
 }) {
   const gt = useGT();
-  const setRatio = useChatPanesStore((state) => state.setRatio);
+  const resizeTracks = useChatPanesStore((state) => state.resizeTracks);
+  const columns = divider.axis === "columns";
+  const minSize = columns ? CHAT_PANE_MIN_WIDTH : CHAT_PANE_MIN_HEIGHT;
+  const { axis, track } = divider;
+  // Shows the stored tracks again after a cancelled drag.
+  const restore = (container: HTMLElement) => writeTracks(container, tracks);
+  // Sizes the pair from the rendered tracks, so a zoomed split resizes from what is on screen.
+  const pairFrom = (container: HTMLElement) => {
+    const measured = measureTracks(container);
+    const sizes = measured[axis];
+    const before = sizes[track];
+    const after = sizes[track + 1];
+    if (
+      before === undefined ||
+      after === undefined ||
+      measured.columns.length !== tracks.columns.length ||
+      measured.rows.length !== tracks.rows.length
+    ) {
+      return null;
+    }
+    const withBefore = (size: number): ChatPaneTracks => {
+      const next = [...sizes];
+      next[track] = size;
+      next[track + 1] = before + after - size;
+      return { ...measured, [axis]: next };
+    };
+    const clamp = (size: number) =>
+      Math.min(Math.max(minSize, before + after - minSize), Math.max(minSize, size));
+    return { before, total: before + after, withBefore, clamp };
+  };
+  const commitBefore = (container: HTMLElement, size: number) => {
+    const pair = pairFrom(container);
+    if (pair) resizeTracks(grid, pair.withBefore(pair.clamp(size)));
+  };
   const {
     cancel: _cancel,
     refresh: _refresh,
     ...dragHandlers
   } = useResizeDrag<HTMLDivElement>((event) => {
     const container = event.currentTarget.parentElement;
-    const firstPane = container?.firstElementChild;
-    if (!container || !(firstPane instanceof HTMLElement)) return null;
-    const total = vertical ? container.clientHeight : container.clientWidth;
-    const writeRatio = (value: number) =>
-      container.style.setProperty(CHAT_PANE_SPLIT_PROPERTY, String(value));
+    if (!container) return null;
+    const pair = pairFrom(container);
+    if (!pair) return null;
+    container.dataset.chatPanesResizing = "";
+    let shown = pair.withBefore(pair.before);
     return {
-      width: vertical ? firstPane.offsetHeight : firstPane.offsetWidth,
-      edge: vertical ? "bottom" : "right",
-      bounds: { min: minPaneSize, max: Math.max(minPaneSize, total - minPaneSize) },
+      width: pair.before,
+      edge: columns ? "right" : "bottom",
+      bounds: { min: minSize, max: Math.max(minSize, pair.total - minSize) },
       resize(size) {
-        writeRatio(size / total);
+        shown = pair.withBefore(size);
+        writeTracks(container, shown);
         return size;
       },
-      finish(size, moved) {
-        if (moved) setRatio(size / total);
-        else writeRatio(ratio);
+      finish(_size, moved) {
+        if (moved) resizeTracks(grid, shown);
+        else restore(container);
       },
       cleanup(committed) {
-        if (!committed) writeRatio(ratio);
+        delete container.dataset.chatPanesResizing;
+        if (!committed) restore(container);
       },
     };
   });
-  const nudge = (direction: -1 | 1) => setRatio(ratio + direction * CHAT_PANE_KEYBOARD_STEP);
+  const containerOf = (element: HTMLElement) => element.parentElement;
   return (
     <div
       {...dragHandlers}
       role="separator"
       tabIndex={0}
       aria-label={gt`Resize panes`}
-      aria-orientation={vertical ? "horizontal" : "vertical"}
-      aria-valuenow={Math.round(ratio * 100)}
-      aria-valuemin={0}
-      aria-valuemax={100}
+      aria-orientation={columns ? "vertical" : "horizontal"}
       className={cn(
-        "relative z-10 shrink-0 bg-border outline-none transition-colors duration-150 select-none",
-        "hover:bg-primary/60 focus-visible:bg-primary/60 active:bg-primary/60",
-        "before:absolute before:content-['']",
-        vertical
-          ? "h-px w-full cursor-row-resize before:inset-x-0 before:-top-1 before:h-2"
-          : "h-full w-px cursor-col-resize before:inset-y-0 before:-left-1 before:w-2",
+        "relative z-20 outline-none select-none [-webkit-app-region:no-drag]",
+        "after:absolute after:bg-transparent after:transition-colors after:duration-150 after:content-['']",
+        "hover:after:bg-primary/60 focus-visible:after:bg-primary/60 active:after:bg-primary/60",
+        columns
+          ? "w-[9px] -mr-[5px] cursor-col-resize justify-self-end after:inset-y-0 after:left-1 after:w-px"
+          : "h-[9px] -mb-[5px] cursor-row-resize self-end after:inset-x-0 after:top-1 after:h-px",
       )}
-      onDoubleClick={() => setRatio(SINGLE_CHAT_PANE_LAYOUT.ratio)}
+      style={
+        columns
+          ? { gridColumn: track + 1, gridRow: `${divider.from} / ${divider.to}` }
+          : { gridRow: track + 1, gridColumn: `${divider.from} / ${divider.to}` }
+      }
+      onDoubleClick={(event) => {
+        const container = containerOf(event.currentTarget);
+        const pair = container ? pairFrom(container) : null;
+        if (container && pair) commitBefore(container, pair.total / 2);
+      }}
       onKeyDown={(event) => {
-        const back = vertical ? "ArrowUp" : "ArrowLeft";
-        const forward = vertical ? "ArrowDown" : "ArrowRight";
+        const back = columns ? "ArrowLeft" : "ArrowUp";
+        const forward = columns ? "ArrowRight" : "ArrowDown";
         if (event.key !== back && event.key !== forward) return;
         event.preventDefault();
-        nudge(event.key === back ? -1 : 1);
+        const container = containerOf(event.currentTarget);
+        const pair = container ? pairFrom(container) : null;
+        if (!container || !pair) return;
+        const step = pair.total * CHAT_PANE_KEYBOARD_STEP;
+        commitBefore(container, pair.before + (event.key === back ? -step : step));
       }}
     />
   );
@@ -348,9 +435,7 @@ function ChatPaneDivider({
 function ChatPane({
   pane,
   inSplit,
-  sized,
-  gridSpan,
-  vertical,
+  cell,
   alone,
   edges,
   background,
@@ -365,11 +450,8 @@ function ChatPane({
   pane: ResolvedChatPane;
   /** False for the one pane outside a split, which behaves like a plain thread view. */
   inSplit: boolean;
-  /** The first pane takes the split ratio; the second fills the rest. */
-  sized: boolean;
-  /** Columns a grid cell spans, or null outside a grid of three or four panes. */
-  gridSpan: number | null;
-  vertical: boolean;
+  /** Where the pane sits in the split's grid; null when it is the only pane rendered. */
+  cell: ChatPaneCell | null;
   /** The only pane rendered, because the window cannot fit the split. */
   alone: boolean;
   edges: WindowEdges;
@@ -386,8 +468,9 @@ function ChatPane({
   const composerHandle = useComposerHandleContext();
   const swap = useChatPanesStore((state) => state.swap);
   const setDirection = useChatPanesStore((state) => state.setDirection);
-  const maximized = useChatPanesStore((state) => state.maximized);
-  const toggleMaximized = useChatPanesStore((state) => state.toggleMaximized);
+  const zoomed = useChatPanesStore((state) => state.zoomed);
+  const toggleZoomed = useChatPanesStore((state) => state.toggleZoomed);
+  const evenOut = useChatPanesStore((state) => state.evenOut);
   const close = useStableCallback(onClose);
   // Code can focus a pane after it lost focus (an async editor focus, a dialog restoring focus);
   // that is not the user switching panes, so the focused pane's composer takes it instead.
@@ -417,8 +500,9 @@ function ChatPane({
     otherPaneThreadKeys: new Set(otherPaneThreadKeys === "" ? [] : otherPaneThreadKeys.split("\n")),
     swap,
     setDirection,
-    maximized,
-    toggleMaximized,
+    zoomed,
+    toggleZoomed,
+    evenOut,
     close,
   };
   return (
@@ -426,12 +510,7 @@ function ChatPane({
       ref={observePane}
       className={cn(
         "relative flex min-h-0 min-w-0 flex-col",
-        gridSpan !== null
-          ? "bg-background"
-          : sized
-            ? "shrink grow-0 basis-[calc(var(--chat-pane-split)*100%)]"
-            : "flex-1 basis-0",
-        !alone && (vertical ? "min-h-60" : "min-w-90"),
+        cell === null ? "flex-1 basis-0" : "bg-background",
         // Layout containment anchors the header's fixed title bar controls to this pane.
         !alone && "[contain:layout]",
         !alone &&
@@ -441,7 +520,9 @@ function ChatPane({
       )}
       style={{
         ...windowEdgeStyle(edges),
-        ...(gridSpan !== null && gridSpan > 1 ? { gridColumn: `span ${gridSpan}` } : {}),
+        ...(cell === null
+          ? {}
+          : { gridRow: cell.row, gridColumn: `${cell.column} / span ${cell.columnSpan}` }),
       }}
       data-chat-pane={pane.id}
       data-chat-pane-narrow={(!alone && narrow) || undefined}

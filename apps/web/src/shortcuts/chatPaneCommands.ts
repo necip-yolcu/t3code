@@ -34,7 +34,7 @@ export function installChatPaneCommands(router: AnyRouter): () => void {
       }),
       "splitPanes.focusNext": run(commands.focusNextPane),
       "splitPanes.focusPrevious": run(commands.focusPreviousPane),
-      "splitPanes.toggleMaximized": run(() => useChatPanesStore.getState().toggleMaximized()),
+      "splitPanes.toggleMaximized": run(() => useChatPanesStore.getState().toggleZoomed()),
       ...Object.fromEntries(
         SPLIT_PANE_FOCUS_KEYBINDING_COMMANDS.map((command, index) => [
           command,

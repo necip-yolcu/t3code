@@ -1562,7 +1562,7 @@ function OpenCommandPaletteDialog(props: {
   };
 
   const chatPanesLayout = useChatPanesStore((state) => state.layout);
-  const chatPanesMaximized = useChatPanesStore((state) => state.maximized);
+  const chatPanesZoomed = useChatPanesStore((state) => state.zoomed);
   const { focusOtherPane, closeFocusedPane, openNextRouteBeside } = useChatPaneCommands();
   const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
 
@@ -1739,10 +1739,10 @@ function OpenCommandPaletteDialog(props: {
         kind: "action",
         value: "action:split-maximize",
         searchTerms: ["split", "pane", "maximize", "zoom", "restore", "full"],
-        title: chatPanesMaximized ? gt`Show all split panes` : gt`Maximize split pane`,
+        title: chatPanesZoomed ? gt`Restore split pane sizes` : gt`Zoom split pane`,
         icon: <Maximize2Icon className={ITEM_ICON_CLASS} />,
         shortcutCommand: "splitPanes.toggleMaximized",
-        run: async () => useChatPanesStore.getState().toggleMaximized(),
+        run: async () => useChatPanesStore.getState().toggleZoomed(),
       },
       {
         kind: "action",

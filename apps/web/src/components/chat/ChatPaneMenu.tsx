@@ -12,8 +12,8 @@ export function ChatPaneMenu() {
   const chatPane = use(ChatPaneContext);
   if (chatPane === null) return null;
   const sideBySide = chatPane.direction === "row";
-  // While maximized the other panes are hidden; the icon says so.
-  const Icon = chatPane.maximized ? Maximize2Icon : sideBySide ? Columns2Icon : Rows2Icon;
+  // While zoomed the focused pane takes most of the room; the icon says so.
+  const Icon = chatPane.zoomed ? Maximize2Icon : sideBySide ? Columns2Icon : Rows2Icon;
   return (
     <Menu>
       <MenuTrigger
@@ -22,8 +22,11 @@ export function ChatPaneMenu() {
         <Icon className="size-3.5" />
       </MenuTrigger>
       <MenuPopup align="end" side="bottom" sideOffset={6}>
-        <MenuItem onClick={chatPane.toggleMaximized}>
-          {chatPane.maximized ? gt`Show all panes` : gt`Maximize pane`}
+        <MenuItem onClick={chatPane.toggleZoomed}>
+          {chatPane.zoomed ? gt`Restore pane sizes` : gt`Zoom pane`}
+        </MenuItem>
+        <MenuItem onClick={chatPane.evenOut}>
+          <T>Even out panes</T>
         </MenuItem>
         <MenuItem onClick={chatPane.swap}>
           <T>Swap panes</T>

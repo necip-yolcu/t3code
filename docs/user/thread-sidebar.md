@@ -158,10 +158,13 @@ sidebar replaces the focused pane's thread; a thread already open in another pan
 moves focus there instead, so one thread never shows twice. With four panes open, a
 fifth thread takes the place of an unfocused one.
 
-With two panes, drag the divider to resize them, or double-click it to make them even;
-three or four panes share the space evenly. The pane menu in each header swaps the
-panes, stacks them top and bottom, maximizes the focused pane until you show all panes
-again (`mod+alt+z`), or closes one. An unfocused pane is outlined when its thread needs
+Drag the divider between two panes to resize just those two, or double-click it to make
+them even. With four panes in two columns, one divider runs between the columns and one
+between the rows, so the panes stay lined up. The pane menu in each header zooms the
+focused pane (`mod+alt+z`), evens out all panes, swaps the panes, stacks them top and
+bottom, or closes one. A zoomed pane takes about two thirds of the room while the others
+stay visible, and the zoom follows focus to whichever pane you move to; press `mod+alt+z`
+again, or drag a divider, to keep the sizes as they are. An unfocused pane is outlined when its thread needs
 you: waiting for approval or an answer, a plan ready, or a turn that finished or failed
 since you left it.
 Closing a pane does not stop its thread. Press `mod+\` again to go back to one pane.
