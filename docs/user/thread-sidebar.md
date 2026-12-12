@@ -160,7 +160,8 @@ fifth thread takes the place of an unfocused one.
 
 Drag the divider between two panes to resize just those two, or double-click it to make
 them even. With four panes in two columns, one divider runs between the columns and one
-between the rows, so the panes stay lined up. The pane menu in each header zooms the
+between the rows, so the panes stay lined up; grab the spot where they cross to move both
+at once, or double-click it to make all four even. The pane menu in each header zooms the
 focused pane (`mod+alt+z`), maximizes it (`mod+alt+f`), evens out all panes
 (`mod+alt+0`), swaps the panes, stacks them top and bottom, or closes one. A zoomed pane
 takes about two thirds of the room and the others blur behind it, like a dialog; click a

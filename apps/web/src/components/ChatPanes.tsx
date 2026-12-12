@@ -5,6 +5,7 @@ import { useShallow } from "zustand/react/shallow";
 import {
   type CSSProperties,
   type FocusEvent,
+  type PointerEvent as ReactPointerEvent,
   type RefObject,
   useEffect,
   useRef,
@@ -226,6 +227,9 @@ export function ChatPanes({
               />
             ))
           : null}
+        {paneGrid && tracks && paneGrid.rows > 1 && paneGrid.columns > 1 ? (
+          <ChatPaneCornerHandle grid={paneGrid} tracks={tracks} />
+        ) : null}
       </div>
     </SidebarInset>
   );
@@ -429,6 +433,110 @@ function ChatPaneDivider({
         const step = pair.total * CHAT_PANE_KEYBOARD_STEP;
         commitBefore(container, pair.before + (event.key === back ? -step : step));
       }}
+    />
+  );
+}
+
+const clampSize = (value: number, min: number, max: number) =>
+  Math.min(Math.max(min, max), Math.max(min, value));
+
+interface CornerDrag {
+  readonly container: HTMLElement;
+  readonly pointerId: number;
+  readonly startX: number;
+  readonly startY: number;
+  readonly start: ChatPaneTracks;
+  shown: ChatPaneTracks;
+  moved: boolean;
+}
+
+/**
+ * Where the column and row dividers of a two-column grid cross: dragging it moves both at once,
+ * and a double-click evens out all four panes.
+ */
+function ChatPaneCornerHandle({ grid, tracks }: { grid: ChatPaneGrid; tracks: ChatPaneTracks }) {
+  const resizeTracks = useChatPanesStore((state) => state.resizeTracks);
+  const dragRef = useRef<CornerDrag | null>(null);
+  const finish = (target: HTMLDivElement, commit: boolean) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    dragRef.current = null;
+    try {
+      if (target.hasPointerCapture(drag.pointerId)) target.releasePointerCapture(drag.pointerId);
+    } catch {}
+    const body = target.ownerDocument.body;
+    body.style.removeProperty("cursor");
+    body.style.removeProperty("user-select");
+    delete drag.container.dataset.chatPanesResizing;
+    if (commit && drag.moved) resizeTracks(grid, drag.shown);
+    else writeTracks(drag.container, tracks);
+  };
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || dragRef.current) return;
+    const container = event.currentTarget.parentElement;
+    if (!container) return;
+    const start = measureTracks(container);
+    if (start.columns.length !== 2 || start.rows.length !== 2) return;
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    container.dataset.chatPanesResizing = "";
+    const body = event.currentTarget.ownerDocument.body;
+    body.style.cursor = "move";
+    body.style.userSelect = "none";
+    dragRef.current = {
+      container,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      start,
+      shown: start,
+      moved: false,
+    };
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) drag.moved = true;
+    const pair = (sizes: ReadonlyArray<number>, delta: number, min: number) => {
+      const total = (sizes[0] ?? 0) + (sizes[1] ?? 0);
+      const first = clampSize((sizes[0] ?? 0) + delta, min, total - min);
+      return [first, total - first];
+    };
+    drag.shown = {
+      columns: pair(drag.start.columns, dx, CHAT_PANE_MIN_WIDTH),
+      rows: pair(drag.start.rows, dy, CHAT_PANE_MIN_HEIGHT),
+    };
+    writeTracks(drag.container, drag.shown);
+  };
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        "relative z-30 cursor-move self-end justify-self-end select-none [-webkit-app-region:no-drag]",
+        "after:absolute after:inset-1 after:rounded-full after:bg-transparent after:transition-colors after:duration-150 after:content-['']",
+        "hover:after:bg-primary/70 active:after:bg-primary/70",
+      )}
+      style={{
+        gridColumn: 1,
+        gridRow: 1,
+        width: 13,
+        height: 13,
+        marginRight: -7,
+        marginBottom: -7,
+      }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={(event) => finish(event.currentTarget, true)}
+      onPointerCancel={(event) => finish(event.currentTarget, false)}
+      onLostPointerCapture={(event) => finish(event.currentTarget, true)}
+      onDoubleClick={() => resizeTracks(grid, { columns: [1, 1], rows: [1, 1] })}
     />
   );
 }
