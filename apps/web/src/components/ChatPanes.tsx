@@ -1,5 +1,6 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useNavigate, useRouter } from "@tanstack/react-router";
+import { T, useGT } from "gt-react";
 import { useShallow } from "zustand/react/shallow";
 import {
   type CSSProperties,
@@ -283,6 +284,7 @@ function ChatPaneDivider({
   minPaneSize: number;
   ratio: number;
 }) {
+  const gt = useGT();
   const setRatio = useChatPanesStore((state) => state.setRatio);
   const {
     cancel: _cancel,
@@ -318,7 +320,7 @@ function ChatPaneDivider({
       {...dragHandlers}
       role="separator"
       tabIndex={0}
-      aria-label="Resize panes"
+      aria-label={gt`Resize panes`}
       aria-orientation={vertical ? "horizontal" : "vertical"}
       aria-valuenow={Math.round(ratio * 100)}
       aria-valuemin={0}
@@ -525,12 +527,16 @@ function UnavailablePane({ onClose }: { onClose: () => void }) {
   return (
     <Empty size="compact">
       <EmptyHeader>
-        <EmptyTitle>Thread unavailable</EmptyTitle>
-        <EmptyDescription>It was deleted, archived, or is hidden by a filter.</EmptyDescription>
+        <EmptyTitle>
+          <T>Thread unavailable</T>
+        </EmptyTitle>
+        <EmptyDescription>
+          <T>It was deleted, archived, or is hidden by a filter.</T>
+        </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button variant="outline" size="sm" onClick={onClose}>
-          Close pane
+          <T>Close pane</T>
         </Button>
       </EmptyContent>
     </Empty>

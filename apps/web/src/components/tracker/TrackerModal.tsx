@@ -1,6 +1,7 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { ExternalLinkIcon, PencilIcon, RotateCwIcon, XIcon } from "lucide-react";
+import { T, useGT } from "gt-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 
 import { usePreviewWebviewConfig } from "../../browser/previewWebviewConfigState";
@@ -70,6 +71,7 @@ function TrackerWebview(props: { environmentId: EnvironmentId; url: string }) {
 
 /** T3+ only: a work tracker page, such as a claude.ai artifact, one click from the sidebar. */
 export function TrackerModal(props: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const gt = useGT();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const [url, setUrl] = useState(readTrackerUrl);
   const [draft, setDraft] = useState<string | null>(() => (url === null ? "" : null));
@@ -99,7 +101,7 @@ export function TrackerModal(props: { open: boolean; onOpenChange: (open: boolea
         <DialogBackdrop />
         <DialogPrimitive.Viewport className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 lg:p-10">
           <DialogPrimitive.Popup
-            aria-label="Tracker"
+            aria-label={gt`Tracker`}
             className="flex size-full max-h-[60rem] max-w-[80rem] flex-col overflow-hidden rounded-2xl border bg-background text-foreground shadow-2xl/40 outline-none [-webkit-app-region:no-drag]"
           >
             <div className="flex h-11 shrink-0 items-center gap-1 border-b px-3">
@@ -107,7 +109,7 @@ export function TrackerModal(props: { open: boolean; onOpenChange: (open: boolea
                 <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={save}>
                   <div className="min-w-0 flex-1">
                     <Input
-                      aria-label="Tracker link"
+                      aria-label={gt`Tracker link`}
                       autoFocus
                       onChange={(event) => setDraft(event.target.value)}
                       placeholder="https://claude.ai/artifact/…"
@@ -116,11 +118,11 @@ export function TrackerModal(props: { open: boolean; onOpenChange: (open: boolea
                     />
                   </div>
                   <Button disabled={draftUrl === null} size="sm" type="submit">
-                    Save
+                    <T>Save</T>
                   </Button>
                   {url !== null ? (
                     <Button onClick={() => setDraft(null)} size="sm" type="button" variant="ghost">
-                      Cancel
+                      <T>Cancel</T>
                     </Button>
                   ) : null}
                 </form>
@@ -129,21 +131,24 @@ export function TrackerModal(props: { open: boolean; onOpenChange: (open: boolea
                   <span className="min-w-0 flex-1 truncate text-muted-foreground text-xs">
                     {url}
                   </span>
-                  <HeaderButton label="Change link" onClick={() => setDraft(url ?? "")}>
+                  <HeaderButton label={gt`Change link`} onClick={() => setDraft(url ?? "")}>
                     <PencilIcon />
                   </HeaderButton>
-                  <HeaderButton label="Reload" onClick={() => setGeneration((value) => value + 1)}>
+                  <HeaderButton
+                    label={gt`Reload`}
+                    onClick={() => setGeneration((value) => value + 1)}
+                  >
                     <RotateCwIcon />
                   </HeaderButton>
                   {url !== null ? (
-                    <HeaderButton label="Open in browser" onClick={() => openExternally(url)}>
+                    <HeaderButton label={gt`Open in browser`} onClick={() => openExternally(url)}>
                       <ExternalLinkIcon />
                     </HeaderButton>
                   ) : null}
                 </>
               )}
               <DialogPrimitive.Close
-                aria-label="Close"
+                aria-label={gt`Close`}
                 render={<Button size="icon-sm" variant="ghost" />}
               >
                 <XIcon />
@@ -152,8 +157,10 @@ export function TrackerModal(props: { open: boolean; onOpenChange: (open: boolea
             <div className="relative min-h-0 flex-1">
               {url === null ? (
                 <p className="p-6 text-muted-foreground text-sm">
-                  Paste the link of the page you track your work in. It opens here, signed in like
-                  T3's browser.
+                  <T>
+                    Paste the link of the page you track your work in. It opens here, signed in like
+                    T3's browser.
+                  </T>
                 </p>
               ) : window.desktopBridge && primaryEnvironmentId !== null ? (
                 <TrackerWebview
@@ -163,10 +170,12 @@ export function TrackerModal(props: { open: boolean; onOpenChange: (open: boolea
                 />
               ) : (
                 <div className="flex flex-col items-start gap-3 p-6 text-muted-foreground text-sm">
-                  <p>This page can only be shown inside the T3+ desktop app.</p>
+                  <p>
+                    <T>This page can only be shown inside the T3+ desktop app.</T>
+                  </p>
                   <Button onClick={() => openExternally(url)} size="sm" variant="outline">
                     <ExternalLinkIcon />
-                    Open in browser
+                    <T>Open in browser</T>
                   </Button>
                 </div>
               )}

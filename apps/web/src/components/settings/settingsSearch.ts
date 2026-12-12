@@ -813,7 +813,9 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Stop idle agents"),
     to: "/settings/providers",
     scope: "environment-defaults",
-    searchTerms: [msg("idle agent process memory ram shutdown stop timeout mcp resume claude codex")],
+    searchTerms: [
+      msg("idle agent process memory ram shutdown stop timeout mcp resume claude codex"),
+    ],
   },
   {
     id: "auto-settle-merged-threads",

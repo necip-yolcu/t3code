@@ -114,7 +114,9 @@ export function CommandPaletteContent({
               <KbdGroup>
                 <Kbd>Alt</Kbd>
                 <Kbd>Enter</Kbd>
-                <span className="whitespace-nowrap">Open beside</span>
+                <span className="whitespace-nowrap">
+                  <T>Open beside</T>
+                </span>
               </KbdGroup>
             ) : null}
             {showBackHint ? (

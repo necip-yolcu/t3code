@@ -693,7 +693,7 @@ export const layerWithOptions = (
       }) => `${input.providerSessionId}\u0000${input.threadId}`;
       // Read live so a changed providerIdleShutdownMinutes applies from each session's next idle period.
       const idleShutdownSettingMs = Option.isNone(serverSettings)
-        ? Effect.succeed(undefined)
+        ? Effect.undefined
         : serverSettings.value.getSettings.pipe(
             Effect.map((settings) =>
               settings.providerIdleShutdownMinutes === null

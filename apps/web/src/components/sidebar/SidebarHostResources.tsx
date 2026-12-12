@@ -1,6 +1,7 @@
 import { RegistryContext } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, HostResourcesSnapshot } from "@t3tools/contracts";
+import { part, plural, T, useGT } from "gt-react";
 import { memo, useContext, useEffect, useState } from "react";
 
 import { useComposerDraftStore } from "../../composerDraftStore";
@@ -84,6 +85,7 @@ export const SidebarHostResources = memo(function SidebarHostResources() {
     routed !== null ? routedId : primaryEnvironmentId,
   );
 
+  const gt = useGT();
   if (sample === null || sample.value.totalMemoryBytes <= 0) return null;
   const data = sample.value;
   const usedMemoryBytes = data.totalMemoryBytes - data.availableMemoryBytes;
@@ -110,14 +112,18 @@ export const SidebarHostResources = memo(function SidebarHostResources() {
               )}
             >
               {cpuFraction === null ? null : (
-                <span className={loadTone(cpuFraction)}>CPU {Math.round(cpuFraction * 100)}%</span>
+                <span className={loadTone(cpuFraction)}>
+                  {gt`CPU ${{ percent: Math.round(cpuFraction * 100) }}%`}
+                </span>
               )}
               <span className={loadTone(memoryFraction)}>
-                RAM {(usedMemoryBytes / GIB).toFixed(1)}/{Math.round(data.totalMemoryBytes / GIB)}G
+                {gt`RAM ${{ used: (usedMemoryBytes / GIB).toFixed(1) }}/${{
+                  total: Math.round(data.totalMemoryBytes / GIB),
+                }}G`}
               </span>
               {disk === null ? null : (
                 <span className={loadTone(1 - disk.available / disk.total)}>
-                  Disk {Math.round(disk.available / GIB)}G free
+                  {gt`Disk ${{ free: Math.round(disk.available / GIB) }}G free`}
                 </span>
               )}
             </span>
@@ -125,23 +131,31 @@ export const SidebarHostResources = memo(function SidebarHostResources() {
         />
         <TooltipPopup side="top">
           {machine ? `${machine} · ` : null}
-          {data.cpuCount} cores · {(data.availableMemoryBytes / GIB).toFixed(1)} GB memory free
+          {gt`${plural(
+            { count: data.cpuCount },
+            {
+              one: part`${{ count: data.cpuCount }} core`,
+              other: part`${{ count: data.cpuCount }} cores`,
+            },
+          )} · ${{ free: (data.availableMemoryBytes / GIB).toFixed(1) }} GB memory free`}
           {disk === null ? null : (
             <>
               <br />
-              {(disk.available / GIB).toFixed(1)} of {Math.round(disk.total / GIB)} GB disk free
+              {gt`${{ free: (disk.available / GIB).toFixed(1) }} of ${{
+                total: Math.round(disk.total / GIB),
+              }} GB disk free`}
             </>
           )}
           {sample.stale ? (
             <>
               <br />
-              Not responding; showing its last reading.
+              <T>Not responding; showing its last reading.</T>
             </>
           ) : null}
           {routedId !== null && routed === null ? (
             <>
               <br />
-              This thread's machine doesn't report its usage.
+              <T>This thread's machine doesn't report its usage.</T>
             </>
           ) : null}
         </TooltipPopup>

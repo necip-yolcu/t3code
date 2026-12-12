@@ -1,4 +1,5 @@
 import { Columns2Icon, Maximize2Icon, Rows2Icon } from "lucide-react";
+import { T, useGT } from "gt-react";
 import { use } from "react";
 
 import { Button } from "../ui/button";
@@ -7,6 +8,7 @@ import { ChatPaneContext } from "./chatPane";
 
 /** Arranges the split from the header of either pane; renders nothing outside a split. */
 export function ChatPaneMenu() {
+  const gt = useGT();
   const chatPane = use(ChatPaneContext);
   if (chatPane === null) return null;
   const sideBySide = chatPane.direction === "row";
@@ -15,20 +17,24 @@ export function ChatPaneMenu() {
   return (
     <Menu>
       <MenuTrigger
-        render={<Button aria-label="Split pane options" size="icon-xs" variant="ghost-muted" />}
+        render={<Button aria-label={gt`Split pane options`} size="icon-xs" variant="ghost-muted" />}
       >
         <Icon className="size-3.5" />
       </MenuTrigger>
       <MenuPopup align="end" side="bottom" sideOffset={6}>
         <MenuItem onClick={chatPane.toggleMaximized}>
-          {chatPane.maximized ? "Show all panes" : "Maximize pane"}
+          {chatPane.maximized ? gt`Show all panes` : gt`Maximize pane`}
         </MenuItem>
-        <MenuItem onClick={chatPane.swap}>Swap panes</MenuItem>
+        <MenuItem onClick={chatPane.swap}>
+          <T>Swap panes</T>
+        </MenuItem>
         <MenuItem onClick={() => chatPane.setDirection(sideBySide ? "column" : "row")}>
-          {sideBySide ? "Stack top and bottom" : "Place side by side"}
+          {sideBySide ? gt`Stack top and bottom` : gt`Place side by side`}
         </MenuItem>
         <MenuSeparator />
-        <MenuItem onClick={chatPane.close}>Close pane</MenuItem>
+        <MenuItem onClick={chatPane.close}>
+          <T>Close pane</T>
+        </MenuItem>
       </MenuPopup>
     </Menu>
   );

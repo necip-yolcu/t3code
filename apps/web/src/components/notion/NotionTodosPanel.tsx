@@ -1,4 +1,5 @@
 import { CircleCheckIcon, CircleIcon, ListTodoIcon } from "lucide-react";
+import { T, useGT } from "gt-react";
 import { useEffect, useState } from "react";
 
 import { readLocalApi } from "~/localApi";
@@ -39,6 +40,7 @@ async function readPanelState(bridge: T3plusNotionBridge): Promise<PanelState> {
 
 /** T3+ only: the connected Notion database's todos, read-only. */
 export function NotionTodosPanel() {
+  const gt = useGT();
   const bridge = readT3plusNotion();
   const [state, setState] = useState<PanelState>({ kind: "loading" });
   const [refreshing, setRefreshing] = useState(false);
@@ -67,8 +69,12 @@ export function NotionTodosPanel() {
           <ListTodoIcon />
         </EmptyMedia>
         <EmptyHeader>
-          <EmptyTitle>Notion todos</EmptyTitle>
-          <EmptyDescription>Available in the T3+ desktop app.</EmptyDescription>
+          <EmptyTitle>
+            <T>Notion todos</T>
+          </EmptyTitle>
+          <EmptyDescription>
+            <T>Available in the T3+ desktop app.</T>
+          </EmptyDescription>
         </EmptyHeader>
       </Empty>
     );
@@ -92,19 +98,19 @@ export function NotionTodosPanel() {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5">
         <span className="min-w-0 flex-1 truncate text-muted-foreground text-xs">
-          {open} open of {state.items.length}
+          {gt`${{ open }} open of ${{ total: state.items.length }}`}
         </span>
         <Button
           size="compact"
           variant="ghost"
           onClick={() => setState({ kind: "setup", error: null })}
         >
-          Change
+          <T>Change</T>
         </Button>
         <Button
           size="icon-xs"
           variant="ghost"
-          aria-label="Refresh Notion todos"
+          aria-label={gt`Refresh Notion todos`}
           disabled={refreshing}
           aria-busy={refreshing}
           onClick={refresh}
@@ -122,7 +128,7 @@ export function NotionTodosPanel() {
               <button
                 type="button"
                 className="flex w-full items-start gap-2 px-3 py-1.5 text-left hover:bg-accent"
-                aria-label={`Open ${item.title} in Notion`}
+                aria-label={gt`Open ${{ title: item.title }} in Notion`}
                 onClick={() => void readLocalApi()?.shell.openExternal(item.url)}
               >
                 {item.done ? (
@@ -162,6 +168,7 @@ function NotionTodosSetup(props: {
   error: string | null;
   onSave: (config: { token: string; database: string }) => Promise<void>;
 }) {
+  const gt = useGT();
   const [token, setToken] = useState("");
   const [database, setDatabase] = useState("");
   const [saving, setSaving] = useState(false);
@@ -175,29 +182,34 @@ function NotionTodosSetup(props: {
       }}
     >
       <div className="flex flex-col gap-1">
-        <h3 className="font-medium text-sm">Connect a Notion database</h3>
+        <h3 className="font-medium text-sm">
+          <T>Connect a Notion database</T>
+        </h3>
         <p className="text-muted-foreground text-xs">
-          Create an internal integration at notion.so/profile/integrations, share your todo database
-          with it, then paste its secret and the database link. The secret stays on this computer.
+          <T>
+            Create an internal integration at notion.so/profile/integrations, share your todo
+            database with it, then paste its secret and the database link. The secret stays on this
+            computer.
+          </T>
         </p>
       </div>
       <Input
         type="password"
         size="sm"
-        placeholder="Integration secret"
+        placeholder={gt`Integration secret`}
         autoComplete="off"
         value={token}
         onChange={(event) => setToken(event.target.value)}
       />
       <Input
         size="sm"
-        placeholder="Database link"
+        placeholder={gt`Database link`}
         value={database}
         onChange={(event) => setDatabase(event.target.value)}
       />
       {props.error ? <p className="text-destructive-foreground text-xs">{props.error}</p> : null}
       <Button type="submit" size="compact" disabled={saving || !token || !database}>
-        Connect
+        <T>Connect</T>
       </Button>
     </form>
   );

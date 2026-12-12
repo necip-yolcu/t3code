@@ -338,7 +338,7 @@ function openIntentView(
     case "open-in-split":
       return {
         addonIcon: <Columns2Icon className={ADDON_ICON_CLASS} />,
-        groups: [{ value: OPEN_IN_SPLIT_GROUP, label: "Threads", items: [] }],
+        groups: [{ value: OPEN_IN_SPLIT_GROUP, label: resolve(msg("Threads")), items: [] }],
       };
     case "change-theme":
       return {
@@ -1704,7 +1704,7 @@ function OpenCommandPaletteDialog(props: {
 
   const openInSplitGroup = {
     value: OPEN_IN_SPLIT_GROUP,
-    label: "Threads",
+    label: gt`Threads`,
     items: openInSplitItems.toSorted(
       (left, right) =>
         (right.threadSearch ? threadRecentUse(right.threadSearch) : 0) -
@@ -1716,7 +1716,7 @@ function OpenCommandPaletteDialog(props: {
       kind: "submenu",
       value: "action:open-in-split",
       searchTerms: ["split", "side by side", "pane", "beside", "open thread"],
-      title: "Open thread in split...",
+      title: gt`Open thread in split...`,
       icon: <Columns2Icon className={ITEM_ICON_CLASS} />,
       addonIcon: <Columns2Icon className={ADDON_ICON_CLASS} />,
       groups: [openInSplitGroup],
@@ -1730,7 +1730,7 @@ function OpenCommandPaletteDialog(props: {
         kind: "action",
         value: "action:split-focus-other",
         searchTerms: ["split", "pane", "focus", "other", "switch"],
-        title: "Focus other split pane",
+        title: gt`Focus other split pane`,
         icon: <Columns2Icon className={ITEM_ICON_CLASS} />,
         shortcutCommand: "splitPanes.focusNext",
         run: async () => focusOtherPane(),
@@ -1739,7 +1739,7 @@ function OpenCommandPaletteDialog(props: {
         kind: "action",
         value: "action:split-maximize",
         searchTerms: ["split", "pane", "maximize", "zoom", "restore", "full"],
-        title: chatPanesMaximized ? "Show all split panes" : "Maximize split pane",
+        title: chatPanesMaximized ? gt`Show all split panes` : gt`Maximize split pane`,
         icon: <Maximize2Icon className={ITEM_ICON_CLASS} />,
         shortcutCommand: "splitPanes.toggleMaximized",
         run: async () => useChatPanesStore.getState().toggleMaximized(),
@@ -1748,7 +1748,7 @@ function OpenCommandPaletteDialog(props: {
         kind: "action",
         value: "action:split-swap",
         searchTerms: ["split", "pane", "swap", "flip"],
-        title: "Swap split panes",
+        title: gt`Swap split panes`,
         icon: <ArrowLeftRightIcon className={ITEM_ICON_CLASS} />,
         shortcutCommand: "splitPanes.swap",
         run: async () => useChatPanesStore.getState().swap(),
@@ -1757,7 +1757,9 @@ function OpenCommandPaletteDialog(props: {
         kind: "action",
         value: "action:split-direction",
         searchTerms: ["split", "pane", "stack", "vertical", "horizontal", "side by side"],
-        title: sideBySide ? "Stack split panes top and bottom" : "Place split panes side by side",
+        title: sideBySide
+          ? gt`Stack split panes top and bottom`
+          : gt`Place split panes side by side`,
         shortcutCommand: "splitPanes.toggleDirection",
         icon: sideBySide ? (
           <Rows2Icon className={ITEM_ICON_CLASS} />
@@ -1770,7 +1772,7 @@ function OpenCommandPaletteDialog(props: {
         kind: "action",
         value: "action:split-close",
         searchTerms: ["split", "pane", "close", "single"],
-        title: "Close split pane",
+        title: gt`Close split pane`,
         icon: <XIcon className={ITEM_ICON_CLASS} />,
         shortcutCommand: "splitPanes.close",
         run: async () => closeFocusedPane(),
@@ -2234,24 +2236,25 @@ function OpenCommandPaletteDialog(props: {
         ? addProjectEntryGroups()
         : currentView?.groups[0]?.value === "environments"
           ? addProjectEnvironmentGroups
-        : currentView?.groups[0]?.value === OPEN_IN_SPLIT_GROUP
-          ? [openInSplitGroup]
-          : currentView?.groups[0]?.value === NEW_THREAD_IN_GROUP
-            ? [
-                {
-                  value: NEW_THREAD_IN_GROUP,
-                  label: gt`Projects`,
-                  // Every project archived and no "No project" home leaves only adding one.
-                  items: projectThreadItems.length > 0 ? projectThreadItems : [addProjectAction],
-                },
-              ]
-            : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) && portForwardItem
-              ? portForwardItem.groups
-              : currentView?.groups[0]?.value === "themes"
-                ? changeThemeItem.groups
-                : currentView?.groups[0]?.value === "appearance"
-                  ? changeAppearanceItem.groups
-                  : (currentView?.groups ?? rootGroups);
+          : currentView?.groups[0]?.value === OPEN_IN_SPLIT_GROUP
+            ? [openInSplitGroup]
+            : currentView?.groups[0]?.value === NEW_THREAD_IN_GROUP
+              ? [
+                  {
+                    value: NEW_THREAD_IN_GROUP,
+                    label: gt`Projects`,
+                    // Every project archived and no "No project" home leaves only adding one.
+                    items: projectThreadItems.length > 0 ? projectThreadItems : [addProjectAction],
+                  },
+                ]
+              : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) &&
+                  portForwardItem
+                ? portForwardItem.groups
+                : currentView?.groups[0]?.value === "themes"
+                  ? changeThemeItem.groups
+                  : currentView?.groups[0]?.value === "appearance"
+                    ? changeAppearanceItem.groups
+                    : (currentView?.groups ?? rootGroups);
 
   const isLinkedThreadSearch =
     linkedThreadSearch?.linkedThreads !== undefined && deferredQuery === linkedThreadSearch.query;

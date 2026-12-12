@@ -5,7 +5,7 @@ import { type ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import { ChevronRightIcon, Columns2Icon } from "lucide-react";
 import { type RefObject, useState } from "react";
-import { T } from "gt-react";
+import { T, useGT } from "gt-react";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { shortcutLabelForCommand } from "../keybindings";
@@ -351,6 +351,7 @@ function CommandPaletteResultRow(props: {
 
 /** Opens the row's action in a new split pane beside the current thread, as Alt+Enter does. */
 function OpenBesideButton(props: { onOpen: () => void }) {
+  const gt = useGT();
   return (
     <span className="ml-auto flex opacity-0 in-data-highlighted:opacity-100 pointer-coarse:opacity-100">
       <Tooltip>
@@ -360,7 +361,7 @@ function OpenBesideButton(props: { onOpen: () => void }) {
               size="icon-xs"
               variant="ghost-muted"
               tabIndex={-1}
-              aria-label="Open beside (Alt+Enter)"
+              aria-label={gt`Open beside (Alt+Enter)`}
               onPointerDown={(event) => event.stopPropagation()}
               onMouseDown={(event) => event.preventDefault()}
               onClick={(event) => {
@@ -373,7 +374,7 @@ function OpenBesideButton(props: { onOpen: () => void }) {
             </Button>
           }
         />
-        <TooltipPopup side="top">Open beside (⌥↵)</TooltipPopup>
+        <TooltipPopup side="top">{gt`Open beside (⌥↵)`}</TooltipPopup>
       </Tooltip>
     </span>
   );
