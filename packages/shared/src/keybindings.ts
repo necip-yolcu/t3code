@@ -164,8 +164,9 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
     command: "splitPanes.focusPrevious",
     when: "splitPanesOpen && !terminalFocus",
   },
+  { key: "mod+alt+z", command: "splitPanes.toggleZoom", when: "splitPanesOpen && !terminalFocus" },
   {
-    key: "mod+alt+z",
+    key: "mod+alt+shift+z",
     command: "splitPanes.toggleMaximized",
     when: "splitPanesOpen && !terminalFocus",
   },

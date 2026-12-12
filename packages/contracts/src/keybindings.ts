@@ -126,6 +126,7 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "splitPanes.toggleDirection",
   "splitPanes.focusNext",
   "splitPanes.focusPrevious",
+  "splitPanes.toggleZoom",
   "splitPanes.toggleMaximized",
   "splitPanes.evenOut",
   ...SPLIT_PANE_FOCUS_KEYBINDING_COMMANDS,

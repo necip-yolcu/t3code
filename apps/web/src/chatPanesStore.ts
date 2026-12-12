@@ -122,9 +122,12 @@ export function backgroundChatPaneThreadRefs(
   );
 }
 
-/** Whether the unfocused panes are on screen; a zoomed split still shows them. */
-export function chatPanesShowUnfocused(state: { readonly splitFits: boolean }): boolean {
-  return state.splitFits;
+/** Whether the unfocused panes are on screen: the split fits and no pane is maximized. */
+export function chatPanesShowUnfocused(state: {
+  readonly splitFits: boolean;
+  readonly maximized: boolean;
+}): boolean {
+  return state.splitFits && !state.maximized;
 }
 
 /** The thread a restart resumes, so a split reopens as it was left: its focused pane's. */
@@ -472,9 +475,15 @@ interface ChatPanesStoreState {
   /** Whether the chat area has room to render every pane of a split. */
   readonly splitFits: boolean;
   readonly setSplitFits: (splitFits: boolean) => void;
-  /** The focused pane takes most of the chat area, following focus, until restored. */
+  /**
+   * The focused pane takes most of the chat area and the others blur behind it, following
+   * focus, until restored. Exclusive with `maximized`.
+   */
   readonly zoomed: boolean;
   readonly toggleZoomed: () => void;
+  /** The focused pane fills the chat area until restored; the split itself is kept. */
+  readonly maximized: boolean;
+  readonly toggleMaximized: () => void;
   readonly pendingBeside: PendingChatPaneBeside | null;
   /** The next route opens beside `anchor`; cleared once a route uses it or `clear` runs. */
   readonly openNextBeside: (anchor: ThreadRouteTarget) => () => void;
@@ -488,7 +497,7 @@ interface ChatPanesStoreState {
   readonly closePane: (paneId: string) => ThreadRouteTarget | null;
   /** Stores the tracks a divider drag left; a zoomed split keeps them and is no longer zoomed. */
   readonly resizeTracks: (grid: ChatPaneGrid, tracks: ChatPaneTracks) => void;
-  /** Gives every pane the same room and ends a zoom. */
+  /** Gives every pane the same room and shows them all again. */
   readonly evenOut: () => void;
   readonly swap: () => void;
   readonly setDirection: (direction: ChatPaneDirection) => void;
@@ -504,7 +513,16 @@ export const useChatPanesStore = create<ChatPanesStoreState>()(
       zoomed: false,
       toggleZoomed: () =>
         set((state) =>
-          state.zoomed || isChatSplitOpen(state.layout) ? { zoomed: !state.zoomed } : state,
+          state.zoomed || isChatSplitOpen(state.layout)
+            ? { zoomed: !state.zoomed, maximized: false }
+            : state,
+        ),
+      maximized: false,
+      toggleMaximized: () =>
+        set((state) =>
+          state.maximized || isChatSplitOpen(state.layout)
+            ? { maximized: !state.maximized, zoomed: false }
+            : state,
         ),
       pendingBeside: null,
       openNextBeside: (anchor) => {
@@ -523,19 +541,21 @@ export const useChatPanesStore = create<ChatPanesStoreState>()(
             layoutWithPendingBeside(state.layout, pending, routeTarget),
             routeTarget,
           );
-          if (used) return { layout, pendingBeside: null, zoomed: false };
+          if (used) return { layout, pendingBeside: null, zoomed: false, maximized: false };
           return layout === state.layout ? state : { layout };
         }),
       openSplit: (input) =>
         set((state) => ({
           layout: openChatSplit(state.layout, { ...input, createPaneId: randomUUID }),
           zoomed: false,
+          maximized: false,
         })),
       closePane: (paneId) => {
         const result = closeChatPane(get().layout, paneId);
         set((state) => ({
           layout: result.layout,
           zoomed: state.zoomed && isChatSplitOpen(result.layout),
+          maximized: state.maximized && isChatSplitOpen(result.layout),
         }));
         return result.focusTarget;
       },
@@ -552,6 +572,7 @@ export const useChatPanesStore = create<ChatPanesStoreState>()(
             gridRatios: SINGLE_CHAT_PANE_LAYOUT.gridRatios,
           },
           zoomed: false,
+          maximized: false,
         })),
       swap: () => set((state) => ({ layout: swapChatPanes(state.layout) })),
       setDirection: (direction) =>

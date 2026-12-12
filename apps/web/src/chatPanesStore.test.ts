@@ -87,7 +87,12 @@ describe("chat panes", () => {
 
   it("zooming keeps the unfocused panes visible, and ends with the split or a drag", () => {
     const store = useChatPanesStore;
-    store.setState({ layout: SINGLE_CHAT_PANE_LAYOUT, zoomed: false, splitFits: true });
+    store.setState({
+      layout: SINGLE_CHAT_PANE_LAYOUT,
+      zoomed: false,
+      maximized: false,
+      splitFits: true,
+    });
     store.getState().toggleZoomed();
     expect(store.getState().zoomed).toBe(false);
     store.getState().openSplit({ routeTarget: thread("a"), target: thread("b") });
@@ -101,6 +106,31 @@ describe("chat panes", () => {
     const other = store.getState().layout.panes[1]!;
     store.getState().closePane(other.id);
     expect(store.getState().zoomed).toBe(false);
+  });
+
+  it("maximizing hides the unfocused panes, and replaces a zoom", () => {
+    const store = useChatPanesStore;
+    store.setState({
+      layout: SINGLE_CHAT_PANE_LAYOUT,
+      zoomed: false,
+      maximized: false,
+      splitFits: true,
+    });
+    store.getState().toggleMaximized();
+    expect(store.getState().maximized).toBe(false);
+    store.getState().openSplit({ routeTarget: thread("a"), target: thread("b") });
+    store.getState().toggleZoomed();
+    store.getState().toggleMaximized();
+    expect(store.getState()).toMatchObject({ zoomed: false, maximized: true });
+    expect(chatPanesShowUnfocused(store.getState())).toBe(false);
+    store.getState().toggleZoomed();
+    expect(store.getState()).toMatchObject({ zoomed: true, maximized: false });
+    store.getState().toggleMaximized();
+    store.getState().evenOut();
+    expect(chatPanesShowUnfocused(store.getState())).toBe(true);
+    store.getState().toggleMaximized();
+    store.getState().closePane(store.getState().layout.panes[1]!.id);
+    expect(store.getState().maximized).toBe(false);
   });
 
   it("gives the zoomed pane two thirds of its line and the others the rest", () => {

@@ -161,10 +161,12 @@ fifth thread takes the place of an unfocused one.
 Drag the divider between two panes to resize just those two, or double-click it to make
 them even. With four panes in two columns, one divider runs between the columns and one
 between the rows, so the panes stay lined up. The pane menu in each header zooms the
-focused pane (`mod+alt+z`), evens out all panes (`mod+alt+0`), swaps the panes, stacks them top and
-bottom, or closes one. A zoomed pane takes about two thirds of the room while the others
-stay visible, and the zoom follows focus to whichever pane you move to; press `mod+alt+z`
-again, or drag a divider, to keep the sizes as they are. An unfocused pane is outlined when its thread needs
+focused pane (`mod+alt+z`), maximizes it (`mod+alt+shift+z`), evens out all panes
+(`mod+alt+0`), swaps the panes, stacks them top and bottom, or closes one. A zoomed pane
+takes about two thirds of the room and the others blur behind it, like a dialog; click a
+blurred pane to move the zoom there, and press `mod+alt+z` again to bring the old sizes
+back, or drag a divider to keep the sizes as they are. A maximized pane fills the whole
+area and hides the others until you show all panes again. An unfocused pane is outlined when its thread needs
 you: waiting for approval or an answer, a plan ready, or a turn that finished or failed
 since you left it.
 Closing a pane does not stop its thread. Press `mod+\` again to go back to one pane.

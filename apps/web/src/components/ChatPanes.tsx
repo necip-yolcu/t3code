@@ -75,6 +75,7 @@ export function ChatPanes({
   const storedLayout = useChatPanesStore((state) => state.layout);
   const pendingBeside = useChatPanesStore((state) => state.pendingBeside);
   const zoomed = useChatPanesStore((state) => state.zoomed);
+  const maximized = useChatPanesStore((state) => state.maximized);
   // A new thread opened beside shows in its own pane from its first render, before the commit.
   const layout = layoutWithPendingBeside(storedLayout, pendingBeside, routeTarget);
   const panes = resolveChatPanes(layout, routeTarget);
@@ -105,7 +106,7 @@ export function ChatPanes({
     measure();
     return observeResize(container, measure);
   };
-  const paneGrid = splitOpen ? grid : null;
+  const paneGrid = splitOpen && !maximized ? grid : null;
   const alone = paneGrid === null;
   const zoomedIndex = zoomed ? panes.findIndex((pane) => pane.active) : -1;
   const tracks =
@@ -470,6 +471,8 @@ function ChatPane({
   const setDirection = useChatPanesStore((state) => state.setDirection);
   const zoomed = useChatPanesStore((state) => state.zoomed);
   const toggleZoomed = useChatPanesStore((state) => state.toggleZoomed);
+  const maximized = useChatPanesStore((state) => state.maximized);
+  const toggleMaximized = useChatPanesStore((state) => state.toggleMaximized);
   const evenOut = useChatPanesStore((state) => state.evenOut);
   const close = useStableCallback(onClose);
   // Code can focus a pane after it lost focus (an async editor focus, a dialog restoring focus);
@@ -502,6 +505,8 @@ function ChatPane({
     setDirection,
     zoomed,
     toggleZoomed,
+    maximized,
+    toggleMaximized,
     evenOut,
     close,
   };
@@ -532,6 +537,14 @@ function ChatPane({
       onPointerDownCapture={passive ? onFocus : undefined}
       onFocusCapture={passive ? onFocusIn : undefined}
     >
+      {!alone && passive && zoomed ? (
+        // Like a dialog's backdrop: the zoomed pane is the one to work in, and pressing a blurred
+        // pane moves the zoom there.
+        <div
+          aria-hidden
+          className="absolute inset-0 z-20 cursor-pointer bg-background/40 backdrop-blur-xs transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none"
+        />
+      ) : null}
       {!alone && passive ? <ChatPaneAttention target={pane.target} /> : null}
       {/* The app-wide composer handle belongs to the focused pane's composer. */}
       <ComposerHandleContext value={passive ? null : composerHandle}>

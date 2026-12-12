@@ -15,9 +15,12 @@ export interface ChatPaneContextValue {
   readonly otherPaneThreadKeys: ReadonlySet<string>;
   readonly swap: () => void;
   readonly setDirection: (direction: ChatPaneDirection) => void;
-  /** The focused pane takes most of the chat area; the others stay visible. */
+  /** The focused pane takes most of the chat area; the others blur behind it. */
   readonly zoomed: boolean;
   readonly toggleZoomed: () => void;
+  /** The focused pane fills the chat area; the others are hidden. */
+  readonly maximized: boolean;
+  readonly toggleMaximized: () => void;
   readonly evenOut: () => void;
   readonly close: () => void;
 }
