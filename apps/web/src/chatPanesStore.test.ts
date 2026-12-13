@@ -101,6 +101,29 @@ describe("chat panes", () => {
     expect(store.getState().maximized).toBe(false);
   });
 
+  it("steps a pane back through the threads the route replaced in it", () => {
+    const store = useChatPanesStore;
+    store.setState({
+      layout: SINGLE_CHAT_PANE_LAYOUT,
+      maximized: false,
+      paneHistory: {},
+      restoringPaneId: null,
+    });
+    store.getState().openSplit({ routeTarget: thread("a"), target: thread("b") });
+    store.getState().commit(thread("b"));
+    store.getState().commit(thread("x"));
+    store.getState().commit(thread("y"));
+    expect(store.getState().takePaneBack()).toEqual(thread("x"));
+    // The back step's own route is not recorded, so the next step goes further back.
+    store.getState().commit(thread("x"));
+    expect(store.getState().takePaneBack()).toEqual(thread("b"));
+    store.getState().commit(thread("b"));
+    expect(store.getState().takePaneBack()).toBeNull();
+    // Focusing the other pane is not a replacement.
+    store.getState().commit(thread("a"));
+    expect(store.getState().takePaneBack()).toBeNull();
+  });
+
   it("opens below the focused pane, then fills the grid beside it", () => {
     const ids = paneIds();
     const open = (layout: ChatPanesLayout, target: ThreadRouteTarget, side: "right" | "below") =>

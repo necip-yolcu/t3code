@@ -583,6 +583,24 @@ function readPersistedLayout(value: unknown): ChatPanesLayout {
   };
 }
 
+const MAX_PANE_HISTORY = 20;
+
+/** Records the thread the route just replaced in the focused pane, unless a back step did it. */
+function recordPaneHistory(
+  state: Pick<ChatPanesStoreState, "layout" | "paneHistory" | "restoringPaneId">,
+  next: ChatPanesLayout,
+): ChatPanesStoreState["paneHistory"] {
+  const paneId = next.activePaneId;
+  if (paneId === null || paneId === state.restoringPaneId) return state.paneHistory;
+  const before = state.layout.panes.find((pane) => pane.id === paneId);
+  const after = next.panes.find((pane) => pane.id === paneId);
+  if (!before || !after || chatPaneTargetKey(before.target) === chatPaneTargetKey(after.target)) {
+    return state.paneHistory;
+  }
+  const history = [...(state.paneHistory[paneId] ?? []), before.target].slice(-MAX_PANE_HISTORY);
+  return { ...state.paneHistory, [paneId]: history };
+}
+
 interface ChatPanesStoreState {
   readonly layout: ChatPanesLayout;
   /** Whether the chat area has room to render every pane of a split. */
@@ -591,6 +609,12 @@ interface ChatPanesStoreState {
   /** The focused pane fills the chat area until restored; the split itself is kept. */
   readonly maximized: boolean;
   readonly toggleMaximized: () => void;
+  /** Threads each pane showed before the route replaced them, newest last; kept for this session. */
+  readonly paneHistory: Readonly<Record<string, ReadonlyArray<ThreadRouteTarget>>>;
+  /** The pane a back step is restoring, so its next retarget is not recorded as history. */
+  readonly restoringPaneId: string | null;
+  /** Takes the focused pane's previous thread that no other pane shows; null when there is none. */
+  readonly takePaneBack: () => ThreadRouteTarget | null;
   readonly pendingBeside: PendingChatPaneBeside | null;
   /** The next route opens beside `anchor`; cleared once a route uses it or `clear` runs. */
   readonly openNextBeside: (anchor: ThreadRouteTarget) => () => void;
@@ -624,6 +648,22 @@ export const useChatPanesStore = create<ChatPanesStoreState>()(
             ? { maximized: !state.maximized }
             : state,
         ),
+      paneHistory: {},
+      restoringPaneId: null,
+      takePaneBack: () => {
+        const { layout, paneHistory } = get();
+        const paneId = layout.activePaneId;
+        if (paneId === null || !isChatSplitOpen(layout)) return null;
+        const shown = new Set(layout.panes.map((pane) => chatPaneTargetKey(pane.target)));
+        const history = [...(paneHistory[paneId] ?? [])];
+        let previous: ThreadRouteTarget | undefined;
+        while ((previous = history.pop()) && shown.has(chatPaneTargetKey(previous)));
+        set({
+          paneHistory: { ...paneHistory, [paneId]: history },
+          restoringPaneId: previous ? paneId : null,
+        });
+        return previous ?? null;
+      },
       pendingBeside: null,
       openNextBeside: (anchor) => {
         const pending = { anchor, paneId: randomUUID() };
@@ -641,8 +681,17 @@ export const useChatPanesStore = create<ChatPanesStoreState>()(
             layoutWithPendingBeside(state.layout, pending, routeTarget),
             routeTarget,
           );
-          if (used) return { layout, pendingBeside: null, maximized: false };
-          return layout === state.layout ? state : { layout };
+          const paneHistory = recordPaneHistory(state, layout);
+          if (used)
+            return {
+              layout,
+              paneHistory,
+              restoringPaneId: null,
+              pendingBeside: null,
+              maximized: false,
+            };
+          if (layout === state.layout) return state;
+          return { layout, paneHistory, restoringPaneId: null };
         }),
       openSplit: (input) =>
         set((state) => ({
@@ -651,10 +700,14 @@ export const useChatPanesStore = create<ChatPanesStoreState>()(
         })),
       closePane: (paneId) => {
         const result = closeChatPane(get().layout, paneId);
-        set((state) => ({
-          layout: result.layout,
-          maximized: state.maximized && isChatSplitOpen(result.layout),
-        }));
+        set((state) => {
+          const { [paneId]: _closed, ...paneHistory } = state.paneHistory;
+          return {
+            layout: result.layout,
+            paneHistory,
+            maximized: state.maximized && isChatSplitOpen(result.layout),
+          };
+        });
         return result.focusTarget;
       },
       resizeTracks: (plan, tracks) =>

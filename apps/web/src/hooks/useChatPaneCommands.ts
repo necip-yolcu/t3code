@@ -60,6 +60,14 @@ export function createChatPaneCommands(router: AnyRouter) {
     if (pane && pane.id !== layout.activePaneId) navigateTo(pane.target);
   };
 
+  /** Shows the focused pane's previous thread; false when it has none, so the window goes back. */
+  const goBackInFocusedPane = (): boolean => {
+    const previous = useChatPanesStore.getState().takePaneBack();
+    if (previous === null) return false;
+    navigateTo(previous);
+    return true;
+  };
+
   const closeFocusedPane = () => {
     const store = useChatPanesStore.getState();
     const { activePaneId } = store.layout;
@@ -136,6 +144,7 @@ export function createChatPaneCommands(router: AnyRouter) {
     focusPreviousPane: () => focusPaneAt(-1),
     focusOtherPane: () => focusPaneAt(1),
     focusPaneNumber,
+    goBackInFocusedPane,
     closeFocusedPane,
     closeOtherPanes,
     closePaneShowing,

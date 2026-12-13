@@ -156,7 +156,9 @@ The focused pane is the one the sidebar, the command palette, and shortcuts act 
 Click into another pane, press `mod+alt+]`, or jump straight to one with `mod+alt+1`
 to `mod+alt+4`. Opening a thread from the
 sidebar replaces the focused pane's thread; a thread already open in another pane
-moves focus there instead, so one thread never shows twice. With four panes open, a
+moves focus there instead, so one thread never shows twice. Press `mod+[` to bring back
+the thread a pane showed before; it steps back through that pane's own threads first,
+then through the window's history. With four panes open, a
 fifth thread takes the place of an unfocused one.
 
 The pane menu in each header picks the layout: a two by two grid (the default), side

@@ -18,6 +18,7 @@ import {
   threadUndoClaimsShortcut,
   undoLatestThreadAction,
 } from "../hooks/showThreadUndoNotice";
+import { createChatPaneCommands } from "../hooks/useChatPaneCommands";
 import { getLocalStorageItem, removeLocalStorageItem } from "../hooks/useLocalStorage";
 import {
   isRichTextBoldShortcut,
@@ -156,6 +157,8 @@ function registerNavigationHistoryCommands(router: AnyRouter): () => void {
       "navigation.back": (event) => {
         event.preventDefault();
         event.stopPropagation();
+        // A split pane steps back through its own threads before the window's history.
+        if (createChatPaneCommands(router).goBackInFocusedPane()) return;
         window.history.back();
       },
       "navigation.forward": (event) => {
