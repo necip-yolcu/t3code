@@ -13,18 +13,17 @@ import {
 } from "react";
 
 import {
-  chatPaneCell,
-  chatPaneDividers,
+  chatPanePlanFits,
+  chatPanePlans,
   chatPaneTracks,
-  fitChatPaneGrid,
   isChatSplitOpen,
   layoutWithPendingBeside,
   resolveChatPanes,
   useChatPanesStore,
   type ChatPaneCell,
-  type ChatPaneDirection,
+  type ChatPaneArrangement,
   type ChatPaneDividerSpec,
-  type ChatPaneGrid,
+  type ChatPanePlan,
   type ChatPaneTracks,
   type ResolvedChatPane,
 } from "../chatPanesStore";
@@ -75,7 +74,6 @@ export function ChatPanes({
   const navigate = useNavigate();
   const storedLayout = useChatPanesStore((state) => state.layout);
   const pendingBeside = useChatPanesStore((state) => state.pendingBeside);
-  const zoomed = useChatPanesStore((state) => state.zoomed);
   const maximized = useChatPanesStore((state) => state.maximized);
   // A new thread opened beside shows in its own pane from its first render, before the commit.
   const layout = layoutWithPendingBeside(storedLayout, pendingBeside, routeTarget);
@@ -84,36 +82,29 @@ export function ChatPanes({
     useShallow((store) => panes.map((pane) => paneThreadKey(pane.target, store))),
   );
   const splitOpen = isChatSplitOpen(layout);
-  const paneCount = panes.length;
   // Too small for every pane: only the focused one renders, and the split returns with room.
   // The store holds it so notifications treat the hidden panes' threads as not visible.
-  const [grid, setGrid] = useState<ChatPaneGrid | null>(SINGLE_PANE_GRID);
+  // Which of the layout's plans fits: the chosen arrangement first, then its fallback; -1 for none.
+  const plans = splitOpen ? chatPanePlans(layout) : [];
+  const [fitIndex, setFitIndex] = useState(0);
   const observeContainer = (container: HTMLDivElement) => {
     const measure = () => {
-      const next =
-        paneCount < 2
-          ? SINGLE_PANE_GRID
-          : fitChatPaneGrid({
-              count: paneCount,
-              direction: layout.direction,
-              width: container.clientWidth,
-              height: container.clientHeight,
-              minWidth: CHAT_PANE_MIN_WIDTH,
-              minHeight: CHAT_PANE_MIN_HEIGHT,
-            });
-      setGrid((previous) => (sameGrid(previous, next) ? previous : next));
-      useChatPanesStore.getState().setSplitFits(next !== null);
+      const area = {
+        width: container.clientWidth,
+        height: container.clientHeight,
+        minWidth: CHAT_PANE_MIN_WIDTH,
+        minHeight: CHAT_PANE_MIN_HEIGHT,
+      };
+      const next = plans.findIndex((plan) => chatPanePlanFits(plan, area));
+      setFitIndex(next);
+      useChatPanesStore.getState().setSplitFits(plans.length === 0 || next !== -1);
     };
     measure();
     return observeResize(container, measure);
   };
-  const paneGrid = splitOpen && !maximized ? grid : null;
-  const alone = paneGrid === null;
-  const zoomedIndex = zoomed ? panes.findIndex((pane) => pane.active) : -1;
-  const tracks =
-    paneGrid === null
-      ? null
-      : chatPaneTracks(layout, paneGrid, zoomedIndex === -1 ? null : zoomedIndex);
+  const plan = splitOpen && !maximized ? (plans[fitIndex] ?? null) : null;
+  const alone = plan === null;
+  const tracks = plan === null ? null : chatPaneTracks(layout, plan);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records the routed thread into the persisted pane layout
   useEffect(() => {
     if (!background) useChatPanesStore.getState().commit(routeTarget);
@@ -174,23 +165,20 @@ export function ChatPanes({
         ref={observeContainer}
         className={cn(
           "min-h-0 min-w-0 flex-1",
-          tracks
-            ? // Zooming and focus changes while zoomed glide; a divider drag follows the pointer.
-              "relative grid gap-px bg-border transition-[grid-template-columns,grid-template-rows] duration-200 ease-out data-[chat-panes-resizing]:transition-none motion-reduce:transition-none"
-            : "flex flex-row",
+          tracks ? "relative grid gap-px bg-border" : "flex flex-row",
         )}
         style={tracks ? chatPaneGridStyle(tracks) : undefined}
       >
         {panes.map((pane, index) => {
           if (alone && !pane.active) return null;
-          const cell = paneGrid === null ? null : chatPaneCell(index, paneCount, paneGrid);
+          const cell = plan?.cells[index] ?? null;
           const edges =
-            cell === null || paneGrid === null
+            cell === null || plan === null
               ? ALL_WINDOW_EDGES
               : {
                   top: cell.row === 1,
                   left: cell.column === 1,
-                  right: cell.column + cell.columnSpan - 1 === paneGrid.columns,
+                  right: cell.column + cell.columnSpan - 1 === plan.columns,
                 };
           return (
             <ChatPane
@@ -203,7 +191,7 @@ export function ChatPanes({
               background={background}
               onFocus={() => focusPane(pane.target)}
               focusIntentRef={focusIntentRef}
-              direction={layout.direction}
+              arrangement={layout.arrangement}
               threadKey={paneThreadKeys[index] ?? null}
               hostsHiddenTerminals={alone || index === 0}
               otherPaneThreadKeys={
@@ -217,25 +205,21 @@ export function ChatPanes({
             />
           );
         })}
-        {paneGrid && tracks
-          ? chatPaneDividers(paneCount, paneGrid).map((divider) => (
+        {plan && tracks
+          ? plan.dividers.map((divider) => (
               <ChatPaneDivider
                 key={`${divider.axis}-${divider.track}`}
                 divider={divider}
-                grid={paneGrid}
+                plan={plan}
                 tracks={tracks}
               />
             ))
           : null}
-        {paneGrid && tracks && paneGrid.rows > 1 && paneGrid.columns > 1 ? (
-          <ChatPaneCornerHandle grid={paneGrid} tracks={tracks} />
-        ) : null}
+        {plan?.corner && tracks ? <ChatPaneCornerHandle plan={plan} tracks={tracks} /> : null}
       </div>
     </SidebarInset>
   );
 }
-
-const SINGLE_PANE_GRID: ChatPaneGrid = { columns: 1, rows: 1 };
 
 type TrackAxis = ChatPaneDividerSpec["axis"];
 
@@ -283,10 +267,6 @@ function writeTracks(container: HTMLElement, tracks: ChatPaneTracks) {
   }
 }
 
-function sameGrid(left: ChatPaneGrid | null, right: ChatPaneGrid | null): boolean {
-  return left?.columns === right?.columns && left?.rows === right?.rows;
-}
-
 function paneThreadKey(
   target: ThreadRouteTarget,
   drafts: Pick<ReturnType<typeof useComposerDraftStore.getState>, "getDraftSession">,
@@ -324,11 +304,11 @@ function isRouteFor(pathname: string, target: ThreadRouteTarget): boolean {
  */
 function ChatPaneDivider({
   divider,
-  grid,
+  plan,
   tracks,
 }: {
   divider: ChatPaneDividerSpec;
-  grid: ChatPaneGrid;
+  plan: ChatPanePlan;
   tracks: ChatPaneTracks;
 }) {
   const gt = useGT();
@@ -338,7 +318,7 @@ function ChatPaneDivider({
   const { axis, track } = divider;
   // Shows the stored tracks again after a cancelled drag.
   const restore = (container: HTMLElement) => writeTracks(container, tracks);
-  // Sizes the pair from the rendered tracks, so a zoomed split resizes from what is on screen.
+  // Sizes the pair from the rendered tracks, which minimum pane sizes may have moved.
   const pairFrom = (container: HTMLElement) => {
     const measured = measureTracks(container);
     const sizes = measured[axis];
@@ -364,7 +344,7 @@ function ChatPaneDivider({
   };
   const commitBefore = (container: HTMLElement, size: number) => {
     const pair = pairFrom(container);
-    if (pair) resizeTracks(grid, pair.withBefore(pair.clamp(size)));
+    if (pair) resizeTracks(plan, pair.withBefore(pair.clamp(size)));
   };
   const {
     cancel: _cancel,
@@ -387,7 +367,7 @@ function ChatPaneDivider({
         return size;
       },
       finish(_size, moved) {
-        if (moved) resizeTracks(grid, shown);
+        if (moved) resizeTracks(plan, shown);
         else restore(container);
       },
       cleanup(committed) {
@@ -454,7 +434,7 @@ interface CornerDrag {
  * Where the column and row dividers of a two-column grid cross: dragging it moves both at once,
  * and a double-click evens out all four panes.
  */
-function ChatPaneCornerHandle({ grid, tracks }: { grid: ChatPaneGrid; tracks: ChatPaneTracks }) {
+function ChatPaneCornerHandle({ plan, tracks }: { plan: ChatPanePlan; tracks: ChatPaneTracks }) {
   const resizeTracks = useChatPanesStore((state) => state.resizeTracks);
   const dragRef = useRef<CornerDrag | null>(null);
   const finish = (target: HTMLDivElement, commit: boolean) => {
@@ -468,7 +448,7 @@ function ChatPaneCornerHandle({ grid, tracks }: { grid: ChatPaneGrid; tracks: Ch
     body.style.removeProperty("cursor");
     body.style.removeProperty("user-select");
     delete drag.container.dataset.chatPanesResizing;
-    if (commit && drag.moved) resizeTracks(grid, drag.shown);
+    if (commit && drag.moved) resizeTracks(plan, drag.shown);
     else writeTracks(drag.container, tracks);
   };
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -536,7 +516,7 @@ function ChatPaneCornerHandle({ grid, tracks }: { grid: ChatPaneGrid; tracks: Ch
       onPointerUp={(event) => finish(event.currentTarget, true)}
       onPointerCancel={(event) => finish(event.currentTarget, false)}
       onLostPointerCapture={(event) => finish(event.currentTarget, true)}
-      onDoubleClick={() => resizeTracks(grid, { columns: [1, 1], rows: [1, 1] })}
+      onDoubleClick={() => resizeTracks(plan, { columns: [1, 1], rows: [1, 1] })}
     />
   );
 }
@@ -548,7 +528,7 @@ function ChatPane({
   alone,
   edges,
   background,
-  direction,
+  arrangement,
   threadKey,
   hostsHiddenTerminals,
   otherPaneThreadKeys,
@@ -565,7 +545,7 @@ function ChatPane({
   alone: boolean;
   edges: WindowEdges;
   background: boolean;
-  direction: ChatPaneDirection;
+  arrangement: ChatPaneArrangement;
   threadKey: string | null;
   hostsHiddenTerminals: boolean;
   /** Newline-joined, so an unchanged set keeps the context value and spares ChatView a render. */
@@ -576,9 +556,7 @@ function ChatPane({
 }) {
   const composerHandle = useComposerHandleContext();
   const swap = useChatPanesStore((state) => state.swap);
-  const setDirection = useChatPanesStore((state) => state.setDirection);
-  const zoomed = useChatPanesStore((state) => state.zoomed);
-  const toggleZoomed = useChatPanesStore((state) => state.toggleZoomed);
+  const setArrangement = useChatPanesStore((state) => state.setArrangement);
   const maximized = useChatPanesStore((state) => state.maximized);
   const toggleMaximized = useChatPanesStore((state) => state.toggleMaximized);
   const evenOut = useChatPanesStore((state) => state.evenOut);
@@ -604,15 +582,13 @@ function ChatPane({
     return observeResize(node, measure);
   };
   const chatPaneValue: ChatPaneContextValue = {
-    direction,
+    arrangement,
     element: alone ? null : element,
     narrow: !alone && narrow,
     hostsHiddenTerminals,
     otherPaneThreadKeys: new Set(otherPaneThreadKeys === "" ? [] : otherPaneThreadKeys.split("\n")),
     swap,
-    setDirection,
-    zoomed,
-    toggleZoomed,
+    setArrangement,
     maximized,
     toggleMaximized,
     evenOut,
@@ -645,14 +621,6 @@ function ChatPane({
       onPointerDownCapture={passive ? onFocus : undefined}
       onFocusCapture={passive ? onFocusIn : undefined}
     >
-      {!alone && passive && zoomed ? (
-        // Like a dialog's backdrop: the zoomed pane is the one to work in, and pressing a blurred
-        // pane moves the zoom there.
-        <div
-          aria-hidden
-          className="absolute inset-0 z-20 cursor-pointer bg-background/40 backdrop-blur-xs transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none"
-        />
-      ) : null}
       {!alone && passive ? <ChatPaneAttention target={pane.target} /> : null}
       {/* The app-wide composer handle belongs to the focused pane's composer. */}
       <ComposerHandleContext value={passive ? null : composerHandle}>

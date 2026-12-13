@@ -1,10 +1,10 @@
 import { createContext } from "react";
 
-import type { ChatPaneDirection } from "../../chatPanesStore";
+import type { ChatPaneArrangement } from "../../chatPanesStore";
 
 /** What a split pane tells the ChatView inside it; null outside a split. */
 export interface ChatPaneContextValue {
-  readonly direction: ChatPaneDirection;
+  readonly arrangement: ChatPaneArrangement;
   /** The pane's root, which contains fixed descendants such as the right panel sheet. */
   readonly element: HTMLElement | null;
   /** Too narrow for the right panel beside the chat, so it opens as a sheet. */
@@ -14,10 +14,7 @@ export interface ChatPaneContextValue {
   /** Threads the other panes show; their own panes mount those terminals. */
   readonly otherPaneThreadKeys: ReadonlySet<string>;
   readonly swap: () => void;
-  readonly setDirection: (direction: ChatPaneDirection) => void;
-  /** The focused pane takes most of the chat area; the others blur behind it. */
-  readonly zoomed: boolean;
-  readonly toggleZoomed: () => void;
+  readonly setArrangement: (arrangement: ChatPaneArrangement) => void;
   /** The focused pane fills the chat area; the others are hidden. */
   readonly maximized: boolean;
   readonly toggleMaximized: () => void;

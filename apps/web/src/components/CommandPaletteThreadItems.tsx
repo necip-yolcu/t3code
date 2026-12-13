@@ -307,6 +307,9 @@ export function useCommandPaletteThreadItems(input: {
         run: async () => {
           openInSplit(scopeThreadRef(thread.environmentId, thread.id));
         },
+        runBelow: async () => {
+          openInSplit(scopeThreadRef(thread.environmentId, thread.id), "below");
+        },
       },
     ];
   });

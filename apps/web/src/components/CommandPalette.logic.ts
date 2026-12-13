@@ -252,6 +252,8 @@ export interface CommandPaletteActionItem extends CommandPaletteItem {
   readonly run: () => Promise<void>;
   /** The same action in a new split pane beside the current thread; Alt+Enter or the row button. */
   readonly runBeside?: () => Promise<void>;
+  /** For rows that open a split pane: open it below the current thread instead; Shift+Enter. */
+  readonly runBelow?: () => Promise<void>;
   /** A pin toggle on the row, also reached with the pin shortcut while the row is highlighted. */
   readonly pin?: CommandPaletteItemPin;
   /** Set on toggle rows; exposed to assistive technology as `aria-checked`. */

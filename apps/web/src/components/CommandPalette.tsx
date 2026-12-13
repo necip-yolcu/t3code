@@ -89,8 +89,15 @@ import {
   UserPlusIcon,
   WorkflowIcon,
 } from "lucide-react";
-import { ArrowLeftRightIcon, Columns2Icon, Maximize2Icon, Rows2Icon, XIcon } from "lucide-react";
-import { isChatSplitOpen, useChatPanesStore } from "../chatPanesStore";
+import {
+  ArrowLeftRightIcon,
+  Columns2Icon,
+  LayoutGridIcon,
+  Maximize2Icon,
+  Rows2Icon,
+  XIcon,
+} from "lucide-react";
+import { isChatSplitOpen, nextChatPaneArrangement, useChatPanesStore } from "../chatPanesStore";
 import { useChatPaneCommands } from "../hooks/useChatPaneCommands";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
@@ -1562,7 +1569,6 @@ function OpenCommandPaletteDialog(props: {
   };
 
   const chatPanesLayout = useChatPanesStore((state) => state.layout);
-  const chatPanesZoomed = useChatPanesStore((state) => state.zoomed);
   const chatPanesMaximized = useChatPanesStore((state) => state.maximized);
   const { focusOtherPane, closeFocusedPane, openNextRouteBeside } = useChatPaneCommands();
   const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
@@ -1725,7 +1731,7 @@ function OpenCommandPaletteDialog(props: {
   }
 
   if (isChatSplitOpen(chatPanesLayout)) {
-    const sideBySide = chatPanesLayout.direction === "row";
+    const nextArrangement = nextChatPaneArrangement(chatPanesLayout.arrangement);
     actionItems.push(
       {
         kind: "action",
@@ -1735,15 +1741,6 @@ function OpenCommandPaletteDialog(props: {
         icon: <Columns2Icon className={ITEM_ICON_CLASS} />,
         shortcutCommand: "splitPanes.focusNext",
         run: async () => focusOtherPane(),
-      },
-      {
-        kind: "action",
-        value: "action:split-zoom",
-        searchTerms: ["split", "pane", "zoom", "focus", "blur", "restore"],
-        title: chatPanesZoomed ? gt`Restore split pane sizes` : gt`Zoom split pane`,
-        icon: <Maximize2Icon className={ITEM_ICON_CLASS} />,
-        shortcutCommand: "splitPanes.toggleZoom",
-        run: async () => useChatPanesStore.getState().toggleZoomed(),
       },
       {
         kind: "action",
@@ -1775,17 +1772,23 @@ function OpenCommandPaletteDialog(props: {
       {
         kind: "action",
         value: "action:split-direction",
-        searchTerms: ["split", "pane", "stack", "vertical", "horizontal", "side by side"],
-        title: sideBySide
-          ? gt`Stack split panes top and bottom`
-          : gt`Place split panes side by side`,
+        searchTerms: ["split", "pane", "layout", "grid", "stack", "side by side", "2x2"],
+        title:
+          nextArrangement === "grid"
+            ? gt`Arrange split panes in a two by two grid`
+            : nextArrangement === "row"
+              ? gt`Place split panes side by side`
+              : gt`Stack split panes top and bottom`,
         shortcutCommand: "splitPanes.toggleDirection",
-        icon: sideBySide ? (
-          <Rows2Icon className={ITEM_ICON_CLASS} />
-        ) : (
-          <Columns2Icon className={ITEM_ICON_CLASS} />
-        ),
-        run: async () => useChatPanesStore.getState().setDirection(sideBySide ? "column" : "row"),
+        icon:
+          nextArrangement === "grid" ? (
+            <LayoutGridIcon className={ITEM_ICON_CLASS} />
+          ) : nextArrangement === "row" ? (
+            <Columns2Icon className={ITEM_ICON_CLASS} />
+          ) : (
+            <Rows2Icon className={ITEM_ICON_CLASS} />
+          ),
+        run: async () => useChatPanesStore.getState().setArrangement(nextArrangement),
       },
       {
         kind: "action",
@@ -3335,6 +3338,39 @@ function OpenCommandPaletteDialog(props: {
       }
     }
 
+    if (
+      event.key === "Enter" &&
+      event.shiftKey &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      const highlightedItem = findHighlightedCommandPaletteItem(
+        displayedGroups,
+        highlightedItemValue ??
+          (autoHighlightsFirstRow ? resultRows.itemValues[0] : undefined) ??
+          null,
+      );
+      if (highlightedItem?.kind === "action" && highlightedItem.runBelow) {
+        (event as typeof event & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.();
+        event.preventDefault();
+        event.stopPropagation();
+        const runBelow = highlightedItem.runBelow;
+        setOpen(false);
+        void runBelow().catch((error: unknown) => {
+          toastManager.add(
+            stackedThreadToast({
+              type: "error",
+              title: gt`Unable to run command`,
+              description: thrownErrorMessage(error, m) ?? gt`An unexpected error occurred.`,
+            }),
+          );
+        });
+        return;
+      }
+    }
+
     if (event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
 
     if (
@@ -3711,6 +3747,9 @@ function OpenCommandPaletteDialog(props: {
       footerActionLabel={footerActionLabel}
       besideHint={displayedGroups.some((group) =>
         group.items.some((item) => item.kind === "action" && item.runBeside !== undefined),
+      )}
+      belowHint={displayedGroups.some((group) =>
+        group.items.some((item) => item.kind === "action" && item.runBelow !== undefined),
       )}
       footerTrailing={footerTrailing}
       inputAccessory={inputAccessory}

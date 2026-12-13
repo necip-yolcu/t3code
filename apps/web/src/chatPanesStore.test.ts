@@ -3,17 +3,18 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  arrangeChatPanes,
   backgroundChatPaneThreadRefs,
-  chatPaneCell,
-  chatPaneDividers,
+  chatPanePlanFits,
+  chatPanePlans,
   chatPaneRestoreTarget,
   chatPanesShowUnfocused,
   chatPaneTracks,
   closeChatPane,
   isChatSplitOpen,
   commitChatPanes,
-  fitChatPaneGrid,
   layoutWithPendingBeside,
+  nextChatPaneArrangement,
   openChatSplit,
   resizeChatPaneTracks,
   resolveChatPanes,
@@ -85,47 +86,14 @@ describe("chat panes", () => {
     expect(backgroundChatPaneThreadRefs(layout, thread("a"), false)).toEqual([]);
   });
 
-  it("zooming keeps the unfocused panes visible, and ends with the split or a drag", () => {
+  it("maximizing hides the unfocused panes until shown again, and ends with the split", () => {
     const store = useChatPanesStore;
-    store.setState({
-      layout: SINGLE_CHAT_PANE_LAYOUT,
-      zoomed: false,
-      maximized: false,
-      splitFits: true,
-    });
-    store.getState().toggleZoomed();
-    expect(store.getState().zoomed).toBe(false);
-    store.getState().openSplit({ routeTarget: thread("a"), target: thread("b") });
-    store.getState().toggleZoomed();
-    expect(store.getState().zoomed).toBe(true);
-    expect(chatPanesShowUnfocused(store.getState())).toBe(true);
-    store.getState().resizeTracks({ columns: 2, rows: 1 }, { columns: [600, 400], rows: [1] });
-    expect(store.getState().zoomed).toBe(false);
-    expect(store.getState().layout.sizes).toEqual([0.6, 0.4]);
-    store.getState().toggleZoomed();
-    const other = store.getState().layout.panes[1]!;
-    store.getState().closePane(other.id);
-    expect(store.getState().zoomed).toBe(false);
-  });
-
-  it("maximizing hides the unfocused panes, and replaces a zoom", () => {
-    const store = useChatPanesStore;
-    store.setState({
-      layout: SINGLE_CHAT_PANE_LAYOUT,
-      zoomed: false,
-      maximized: false,
-      splitFits: true,
-    });
+    store.setState({ layout: SINGLE_CHAT_PANE_LAYOUT, maximized: false, splitFits: true });
     store.getState().toggleMaximized();
     expect(store.getState().maximized).toBe(false);
     store.getState().openSplit({ routeTarget: thread("a"), target: thread("b") });
-    store.getState().toggleZoomed();
     store.getState().toggleMaximized();
-    expect(store.getState()).toMatchObject({ zoomed: false, maximized: true });
     expect(chatPanesShowUnfocused(store.getState())).toBe(false);
-    store.getState().toggleZoomed();
-    expect(store.getState()).toMatchObject({ zoomed: true, maximized: false });
-    store.getState().toggleMaximized();
     store.getState().evenOut();
     expect(chatPanesShowUnfocused(store.getState())).toBe(true);
     store.getState().toggleMaximized();
@@ -133,66 +101,89 @@ describe("chat panes", () => {
     expect(store.getState().maximized).toBe(false);
   });
 
-  it("gives the zoomed pane two thirds of its line and the others the rest", () => {
-    const four = { ...split(thread("a"), thread("b")), sizes: [0.7, 0.3] };
-    expect(chatPaneTracks(four, { columns: 2, rows: 1 }, null)).toEqual({
-      columns: [0.7, 0.3],
-      rows: [1],
-    });
-    const zoomedSecond = chatPaneTracks(four, { columns: 2, rows: 1 }, 1);
-    expect(zoomedSecond.columns[1]).toBeCloseTo(2 / 3);
-    expect(zoomedSecond.columns[0]).toBeCloseTo(1 / 3);
-  });
-
-  it("zooms a wrapped grid toward the focused pane's column and row", () => {
+  it("opens below the focused pane, then fills the grid beside it", () => {
     const ids = paneIds();
-    const open = (layout: ChatPanesLayout, target: ThreadRouteTarget) =>
-      openChatSplit(layout, { routeTarget: thread("a"), target, createPaneId: ids });
-    const four = [thread("b"), thread("c"), thread("d")].reduce(open, SINGLE_CHAT_PANE_LAYOUT);
-    const grid = { columns: 2, rows: 2 };
-    const bottomRight = chatPaneTracks(four, grid, 3);
-    expect(bottomRight.columns[1]).toBeCloseTo(2 / 3);
-    expect(bottomRight.rows[1]).toBeCloseTo(2 / 3);
-    // Three panes: the last spans both columns, so zooming it changes only the rows.
-    const three = closeChatPane(four, "pane-3").layout;
-    const spanning = chatPaneTracks(three, grid, 2);
-    expect(spanning.columns).toEqual([0.5, 0.5]);
-    expect(spanning.rows[1]).toBeCloseTo(2 / 3);
-  });
-
-  it.each([
-    ["three in a row", 3, { columns: 3, rows: 1 }, ["columns 0: 1-2", "columns 1: 1-2"]],
-    ["three stacked", 3, { columns: 1, rows: 3 }, ["rows 0: 1-2", "rows 1: 1-2"]],
-    ["four in two columns", 4, { columns: 2, rows: 2 }, ["columns 0: 1-3", "rows 0: 1-3"]],
-    ["three wrapped", 3, { columns: 2, rows: 2 }, ["columns 0: 1-2", "rows 0: 1-3"]],
-  ] as const)("puts a divider between every two neighbours: %s", (_name, count, grid, expected) => {
-    expect(
-      chatPaneDividers(count, grid).map(
-        (divider) => `${divider.axis} ${divider.track}: ${divider.from}-${divider.to}`,
-      ),
-    ).toEqual(expected);
-  });
-
-  it("places an odd last pane across both columns", () => {
-    const grid = { columns: 2, rows: 2 };
-    expect(chatPaneCell(1, 3, grid)).toEqual({ row: 1, column: 2, columnSpan: 1 });
-    expect(chatPaneCell(2, 3, grid)).toEqual({ row: 2, column: 1, columnSpan: 2 });
-    expect(chatPaneCell(2, 3, { columns: 1, rows: 3 })).toEqual({
-      row: 3,
-      column: 1,
-      columnSpan: 1,
+    const open = (layout: ChatPanesLayout, target: ThreadRouteTarget, side: "right" | "below") =>
+      openChatSplit(layout, { routeTarget: thread("a"), target, side, createPaneId: ids });
+    const stacked = open(SINGLE_CHAT_PANE_LAYOUT, thread("b"), "below");
+    expect(stacked.panes.map((pane) => pane.slot)).toEqual([0, 2]);
+    expect(chatPanePlans(stacked)[0]).toMatchObject({ columns: 1, rows: 2 });
+    const three = open(stacked, thread("c"), "right");
+    expect(three.panes.map((pane) => pane.slot)).toEqual([0, 1, 2]);
+    // The bottom pane spans both columns, so the column divider stops at the first row.
+    expect(chatPanePlans(three)[0]).toMatchObject({
+      cells: [
+        { row: 1, column: 1, columnSpan: 1 },
+        { row: 1, column: 2, columnSpan: 1 },
+        { row: 2, column: 1, columnSpan: 2 },
+      ],
+      dividers: [
+        { axis: "columns", track: 0, from: 1, to: 2 },
+        { axis: "rows", track: 0, from: 1, to: 3 },
+      ],
+      corner: true,
     });
   });
 
-  it("stores a wrapped grid's drag as one column and one row ratio", () => {
-    const layout = split(thread("a"), thread("b"));
-    const resized = resizeChatPaneTracks(
-      layout,
-      { columns: 2, rows: 2 },
-      { columns: [300, 700], rows: [500, 500] },
+  it("turns a line into a grid when a pane opens across it", () => {
+    const row = arrangeChatPanes(split(thread("a"), thread("b")), "row");
+    const below = openChatSplit(row, {
+      routeTarget: thread("a"),
+      target: thread("c"),
+      side: "below",
+      createPaneId: () => "c",
+    });
+    expect(below.arrangement).toBe("grid");
+    expect(below.panes.map((pane) => pane.slot)).toEqual([0, 1, 2]);
+    const beside = openChatSplit(row, {
+      routeTarget: thread("a"),
+      target: thread("c"),
+      createPaneId: () => "c",
+    });
+    // A line inserts the new pane right after the focused one.
+    expect(shown(beside, thread("a")).map((pane) => pane.target)).toEqual(["a", "c", "b"]);
+  });
+
+  it("keeps the chosen layout while it fits, then falls back to the grid", () => {
+    const ids = paneIds();
+    const four = [thread("b"), thread("c"), thread("d")].reduce(
+      (layout, target) =>
+        openChatSplit(layout, { routeTarget: thread("a"), target, createPaneId: ids }),
+      SINGLE_CHAT_PANE_LAYOUT,
     );
+    const area = (width: number, height: number) => ({
+      width,
+      height,
+      minWidth: 360,
+      minHeight: 240,
+    });
+    const fitting = (layout: ChatPanesLayout, width: number, height: number) =>
+      chatPanePlans(layout).find((plan) => chatPanePlanFits(plan, area(width, height)));
+    // A wide window keeps the grid instead of switching to one row.
+    expect(fitting(four, 1800, 900)).toMatchObject({ kind: "grid", columns: 2, rows: 2 });
+    const row = arrangeChatPanes(four, "row");
+    expect(fitting(row, 1800, 900)).toMatchObject({ kind: "line", columns: 4 });
+    expect(fitting(row, 1000, 900)).toMatchObject({ kind: "grid", columns: 2, rows: 2 });
+    expect(fitting(row, 700, 900)).toBeUndefined();
+    expect(nextChatPaneArrangement("grid")).toBe("row");
+    expect(nextChatPaneArrangement("column")).toBe("grid");
+  });
+
+  it("stores a grid's drag as one column and one row ratio", () => {
+    const ids = paneIds();
+    const layout = [thread("b"), thread("c"), thread("d")].reduce(
+      (current, target) =>
+        openChatSplit(current, { routeTarget: thread("a"), target, createPaneId: ids }),
+      SINGLE_CHAT_PANE_LAYOUT,
+    );
+    const plan = chatPanePlans(layout)[0]!;
+    const resized = resizeChatPaneTracks(layout, plan, {
+      columns: [300, 700],
+      rows: [500, 500],
+    });
     expect(resized.gridRatios).toEqual({ column: 0.3, row: 0.5 });
     expect(resized.sizes).toBe(layout.sizes);
+    expect(chatPaneTracks(resized, plan)).toEqual({ columns: [0.3, 0.7], rows: [0.5, 0.5] });
   });
 
   it("closing a pane gives its room to the others in proportion", () => {
@@ -260,20 +251,6 @@ describe("chat panes", () => {
     expect(layoutWithPendingBeside(SINGLE_CHAT_PANE_LAYOUT, pending, thread("a"))).toBe(
       SINGLE_CHAT_PANE_LAYOUT,
     );
-  });
-
-  it.each([
-    ["two in a row", 2, "row", 800, 600, { columns: 2, rows: 1 }],
-    ["two too narrow", 2, "row", 700, 600, null],
-    ["three in a row", 3, "row", 1100, 600, { columns: 3, rows: 1 }],
-    ["four wrap into two columns", 4, "row", 1000, 600, { columns: 2, rows: 2 }],
-    ["three wrap, the last spans", 3, "row", 800, 600, { columns: 2, rows: 2 }],
-    ["four too small to wrap", 4, "row", 1000, 400, null],
-    ["three stacked", 3, "column", 500, 800, { columns: 1, rows: 3 }],
-  ] as const)("fits %s", (_name, count, direction, width, height, expected) => {
-    expect(
-      fitChatPaneGrid({ count, direction, width, height, minWidth: 360, minHeight: 240 }),
-    ).toEqual(expected);
   });
 
   it("swapping keeps each pane's thread, focus and size", () => {

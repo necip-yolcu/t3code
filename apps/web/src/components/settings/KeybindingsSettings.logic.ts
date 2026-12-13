@@ -575,7 +575,7 @@ const LATE_COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "preview.find": msg("Preview: Find on Page"),
   "splitPanes.toggle": msg("Split Panes: Open or Close Split"),
   "splitPanes.close": msg("Split Panes: Close Focused Pane"),
-  "splitPanes.toggleZoom": msg("Split Panes: Zoom or Restore Pane"),
+  "splitPanes.toggleDirection": msg("Split Panes: Change Layout"),
   "splitPanes.toggleMaximized": msg("Split Panes: Maximize or Show All Panes"),
   "splitPanes.evenOut": msg("Split Panes: Even Out Panes"),
   "splitPanes.focus.1": msg("Split Panes: Focus Pane 1"),

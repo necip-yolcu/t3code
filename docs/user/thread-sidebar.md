@@ -145,9 +145,10 @@ Ask a quick side question about a thread without polluting its history. A side c
 On web and desktop, up to four threads can sit side by side, each with its own composer,
 terminal, and right panel. All keep running and streaming while you work in any of them.
 
-Right-click a thread in the sidebar and choose **Open in split**, or Alt-click it.
-From the command palette, choose **Open thread in split...**, or press `mod+\` to pick
-a thread. The thread opens beside the current one and takes focus. To start a new thread
+Right-click a thread in the sidebar and choose **Open in split** or **Open in split
+below**, or Alt-click it. From the command palette, choose **Open thread in split...**,
+or press `mod+\` to pick a thread: Enter opens it to the right of the current one and
+Shift+Enter below it. The new pane takes focus. To start a new thread
 beside the current one, press Alt+Enter on a project in **New thread in...**, or use the
 split button on its row.
 
@@ -158,19 +159,19 @@ sidebar replaces the focused pane's thread; a thread already open in another pan
 moves focus there instead, so one thread never shows twice. With four panes open, a
 fifth thread takes the place of an unfocused one.
 
+The pane menu in each header picks the layout: a two by two grid (the default), side
+by side, or stacked; `mod+alt+shift+\` cycles through them. The layout stays as you chose
+it when the window grows. The menu also maximizes the focused pane until you show all
+panes again (`mod+alt+f`), evens out all panes (`mod+alt+0`), swaps the panes, or closes
+one.
+
 Drag the divider between two panes to resize just those two, or double-click it to make
-them even. With four panes in two columns, one divider runs between the columns and one
-between the rows, so the panes stay lined up; grab the spot where they cross to move both
-at once, or double-click it to make all four even. The pane menu in each header zooms the
-focused pane (`mod+alt+z`), maximizes it (`mod+alt+f`), evens out all panes
-(`mod+alt+0`), swaps the panes, stacks them top and bottom, or closes one. A zoomed pane
-takes about two thirds of the room and the others blur behind it, like a dialog; click a
-blurred pane to move the zoom there, and press `mod+alt+z` again to bring the old sizes
-back, or drag a divider to keep the sizes as they are. A maximized pane fills the whole
-area and hides the others until you show all panes again. An unfocused pane is outlined when its thread needs
+them even. In the grid, one divider runs between the columns and one between the rows, so
+the panes stay lined up; grab the spot where they cross to move both at once, or
+double-click it to make all four even. An unfocused pane is outlined when its thread needs
 you: waiting for approval or an answer, a plan ready, or a turn that finished or failed
 since you left it.
 Closing a pane does not stop its thread. Press `mod+\` again to go back to one pane.
 
-Panes that do not fit in one row wrap into two columns. When the window is too small
-even for that, only the focused pane shows until there is room again. The split comes back after a restart, focused on the same thread.
+Side by side or stacked panes that do not fit fall back to the grid. When the window is
+too small even for that, only the focused pane shows until there is room again. The split comes back after a restart, focused on the same thread.

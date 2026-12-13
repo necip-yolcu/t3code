@@ -6,6 +6,7 @@ import { m, type MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
   | "open-in-split"
+  | "open-in-split-below"
   | "find"
   | "popout"
   | "new-thread-on-branch"
@@ -167,6 +168,7 @@ export type SidebarThreadMenuState = Omit<
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
   return ![
     "open-in-split",
+    "open-in-split-below",
     "find",
     "organize",
     "hand-off",
@@ -467,7 +469,10 @@ export function buildSidebarThreadMenuItems(
   ];
   const groupedItems = joinMenuGroups([
     state.canOpenInSplit
-      ? [{ id: "open-in-split" as const, label: resolve(msg("Open in split")) }]
+      ? [
+          { id: "open-in-split" as const, label: resolve(msg("Open in split")) },
+          { id: "open-in-split-below" as const, label: resolve(msg("Open in split below")) },
+        ]
       : [],
     status,
     [
@@ -544,7 +549,14 @@ export function buildThreadActionMenuItems(
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canOpenInSplit
-      ? [{ id: "open-in-split" as const, label: resolve(msg("Open in split")), icon: "columns-2" }]
+      ? [
+          { id: "open-in-split" as const, label: resolve(msg("Open in split")), icon: "columns-2" },
+          {
+            id: "open-in-split-below" as const,
+            label: resolve(msg("Open in split below")),
+            icon: "rows-2",
+          },
+        ]
       : []),
     // The way back leads a popped-out thread's menu.
     ...(state.canPopout && state.isPoppedOut

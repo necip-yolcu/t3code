@@ -1,7 +1,7 @@
 import { SPLIT_PANE_FOCUS_KEYBINDING_COMMANDS } from "@t3tools/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
 
-import { isChatSplitOpen, useChatPanesStore } from "../chatPanesStore";
+import { isChatSplitOpen, nextChatPaneArrangement, useChatPanesStore } from "../chatPanesStore";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
 import { createChatPaneCommands } from "../hooks/useChatPaneCommands";
@@ -29,12 +29,11 @@ export function installChatPaneCommands(router: AnyRouter): () => void {
       "splitPanes.close": run(commands.closeFocusedPane),
       "splitPanes.swap": run(() => useChatPanesStore.getState().swap()),
       "splitPanes.toggleDirection": run(() => {
-        const { layout, setDirection } = useChatPanesStore.getState();
-        setDirection(layout.direction === "row" ? "column" : "row");
+        const { layout, setArrangement } = useChatPanesStore.getState();
+        setArrangement(nextChatPaneArrangement(layout.arrangement));
       }),
       "splitPanes.focusNext": run(commands.focusNextPane),
       "splitPanes.focusPrevious": run(commands.focusPreviousPane),
-      "splitPanes.toggleZoom": run(() => useChatPanesStore.getState().toggleZoomed()),
       "splitPanes.toggleMaximized": run(() => useChatPanesStore.getState().toggleMaximized()),
       "splitPanes.evenOut": run(() => useChatPanesStore.getState().evenOut()),
       ...Object.fromEntries(

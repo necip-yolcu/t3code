@@ -42,6 +42,8 @@ type CommandPaletteContentProps = Omit<ComponentProps<typeof Command>, "children
   readonly footerActionLabel?: ReactNode;
   /** Shows the Alt+Enter hint while the list has rows that also open beside. */
   readonly besideHint?: boolean;
+  /** Shows the Shift+Enter hint while the list has rows that open a split pane below. */
+  readonly belowHint?: boolean;
   readonly footerTrailing?: ReactNode;
   readonly inputAccessory?: ReactNode;
   readonly inputProps: ComponentProps<typeof CommandInput>;
@@ -56,6 +58,7 @@ export function CommandPaletteContent({
   escapeLabel,
   footerActionLabel,
   besideHint = false,
+  belowHint = false,
   footerTrailing,
   inputAccessory,
   inputProps,
@@ -116,6 +119,15 @@ export function CommandPaletteContent({
                 <Kbd>Enter</Kbd>
                 <span className="whitespace-nowrap">
                   <T>Open beside</T>
+                </span>
+              </KbdGroup>
+            ) : null}
+            {belowHint ? (
+              <KbdGroup>
+                <Kbd>Shift</Kbd>
+                <Kbd>Enter</Kbd>
+                <span className="whitespace-nowrap">
+                  <T>Open below</T>
                 </span>
               </KbdGroup>
             ) : null}
